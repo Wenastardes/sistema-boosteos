@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 import sqlite3
 import hashlib
+import re
 from datetime import datetime, timedelta
 from functools import wraps
 import os
@@ -12,7 +13,7 @@ app.permanent_session_lifetime = timedelta(hours=2)
 DB_NAME = 'database.db'
 
 # ============================================================================
-# FUNCIONES DE BASE DE DATOS
+# FUNCIONES DE BASE DE DATOS Y ESTADÍSTICAS
 # ============================================================================
 
 def crear_conexion():
@@ -50,6 +51,49 @@ def verificar_login(username, password):
     finally:
         cursor.close()
         conexion.close()
+
+def extraer_usuario_de_nota(nota, usuarios_conocidos):
+    """Intenta identificar qué usuario subió el registro a partir de la columna notas."""
+    if not nota:
+        return None
+    nota_limpia = nota.strip()
+    nota_lower = nota_limpia.lower()
+
+    # Buscar patrones explícitos como "Subido por: krefard" o "(Subido por: xhariz)"
+    match = re.search(r'subido por:\s*([a-zA-Z0-9_-]+)', nota_lower)
+    if match:
+        candidato = match.group(1).strip()
+        for u in usuarios_conocidos:
+            if candidato == u.lower():
+                return u
+        return candidato
+
+    # Buscar si la nota coincide o empieza con algún usuario conocido
+    for u in usuarios_conocidos:
+        u_low = u.lower()
+        if nota_lower == u_low or nota_lower.startswith(u_low + " ") or nota_lower.startswith(u_low + "(") or nota_lower.startswith(u_low + ","):
+            return u
+
+    return None
+
+def calcular_conteos_por_usuario(filas, campo_nota, usuarios_conocidos):
+    """Devuelve una lista ordenada de (usuario, cantidad) con cuentas subidas por usuario."""
+    conteos = {u: 0 for u in usuarios_conocidos}
+    otros = {}
+
+    for fila in filas:
+        nota = fila[campo_nota] if campo_nota in fila.keys() else ''
+        autor = extraer_usuario_de_nota(nota, usuarios_conocidos)
+        if autor:
+            if autor in conteos:
+                conteos[autor] += 1
+            else:
+                otros[autor] = otros.get(autor, 0) + 1
+
+    resultado = [(u, cnt) for u, cnt in conteos.items()]
+    for u, cnt in sorted(otros.items()):
+        resultado.append((u, cnt))
+    return resultado
 
 # ============================================================================
 # DECORADORES
@@ -319,26 +363,45 @@ def cuentas_ranked_ready():
             password_cuenta = request.form.get('password_cuenta')
             precio = float(request.form.get('precio', 0.0) or 0.0)
             estado = request.form.get('estado', 'No Usada')
-            notas = request.form.get('notas', '')
+            notas_ingresadas = request.form.get('notas', '').strip()
+            usuario_actual = session.get('username', 'Anónimo')
+            notas_finales = notas_ingresadas if notas_ingresadas else f"Subido por: {usuario_actual}"
 
             cursor.execute('''
                 INSERT INTO cuentas_ranked (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
                 VALUES (?, ?, '', ?, ?, ?)
-            ''', (correo_cuenta, password_cuenta, precio, estado, notas))
+            ''', (correo_cuenta, password_cuenta, precio, estado, notas_finales))
             conexion.commit()
             flash('Cuenta Ranked registrada correctamente', 'success')
             return redirect(url_for('cuentas_ranked_ready'))
 
         cursor.execute('SELECT * FROM cuentas_ranked ORDER BY fecha_creacion DESC')
         cuentas = cursor.fetchall()
-        
+
+        cursor.execute('SELECT nombre_usuario FROM usuarios ORDER BY id ASC')
+        usuarios_db = [row['nombre_usuario'] for row in cursor.fetchall()]
+
+        total_cuentas = len(cuentas)
+        total_vendidas = sum(1 for c in cuentas if c['estado'] == 'Vendida')
+        total_no_vendidas = sum(1 for c in cuentas if c['estado'] != 'Vendida')
+
         total_precio_activo = sum(
-            float(c['precio'] or 0.0) 
-            for c in cuentas 
+            float(c['precio'] or 0.0)
+            for c in cuentas
             if c['estado'] != 'Vendida'
         )
 
-        return render_template('cuentas_ranked_ready.html', cuentas=cuentas, total_precio_activo=total_precio_activo)
+        conteos_usuarios = calcular_conteos_por_usuario(cuentas, 'notas', usuarios_db)
+
+        return render_template(
+            'cuentas_ranked_ready.html',
+            cuentas=cuentas,
+            total_precio_activo=total_precio_activo,
+            total_cuentas=total_cuentas,
+            total_vendidas=total_vendidas,
+            total_no_vendidas=total_no_vendidas,
+            conteos_usuarios=conteos_usuarios
+        )
     finally:
         cursor.close()
         conexion.close()
@@ -391,7 +454,6 @@ def correos_inbox():
             proveedor = request.form.get('proveedor', 'inbox.eu')
             notas_usuario = request.form.get('notas', '').strip()
             
-            # Si no pusieron nada en notas, ponemos el nombre del usuario actual de la sesión
             usuario_actual = session.get('username', 'Anónimo')
             notas_finales = notas_usuario if notas_usuario else f"Subido por: {usuario_actual}"
 
@@ -405,7 +467,39 @@ def correos_inbox():
 
         cursor.execute('SELECT * FROM correos_inbox ORDER BY fecha_registro DESC')
         correos = cursor.fetchall()
-        return render_template('correos_inbox.html', correos=correos)
+
+        cursor.execute('SELECT nombre_usuario FROM usuarios ORDER BY id ASC')
+        usuarios_db = [row['nombre_usuario'] for row in cursor.fetchall()]
+
+        # Consultar estados en cuentas_ranked para detectar correos vendidos
+        cursor.execute('SELECT usuario_cuenta, estado FROM cuentas_ranked')
+        estados_ranked = {}
+        for row in cursor.fetchall():
+            clave = (row['usuario_cuenta'] or '').strip().lower()
+            if row['estado'] == 'Vendida':
+                estados_ranked[clave] = 'Vendida'
+            elif clave not in estados_ranked:
+                estados_ranked[clave] = row['estado']
+
+        total_correos = len(correos)
+        total_vendidas = 0
+        for item in correos:
+            correo_key = (item['correo'] or '').strip().lower()
+            nota_low = (item['notas'] or '').lower()
+            if estados_ranked.get(correo_key) == 'Vendida' or 'vendida' in nota_low:
+                total_vendidas += 1
+
+        total_no_vendidas = total_correos - total_vendidas
+        conteos_usuarios = calcular_conteos_por_usuario(correos, 'notas', usuarios_db)
+
+        return render_template(
+            'correos_inbox.html',
+            correos=correos,
+            total_correos=total_correos,
+            total_vendidas=total_vendidas,
+            total_no_vendidas=total_no_vendidas,
+            conteos_usuarios=conteos_usuarios
+        )
     finally:
         cursor.close()
         conexion.close()
@@ -441,7 +535,13 @@ def convertir_correo_ranked(id):
         correo_obj = cursor.fetchone()
         
         if correo_obj:
-            nota_final = f"{correo_obj['notas']} (Subido por: {usuario_actual})" if correo_obj['notas'] else f"Subido por: {usuario_actual}"
+            nota_base = (correo_obj['notas'] or '').strip()
+            if f"subido por: {usuario_actual.lower()}" in nota_base.lower():
+                nota_final = nota_base
+            elif nota_base:
+                nota_final = f"{nota_base} (Subido por: {usuario_actual})"
+            else:
+                nota_final = f"Subido por: {usuario_actual}"
             
             cursor.execute('''
                 INSERT INTO cuentas_ranked (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
@@ -482,7 +582,13 @@ def convertir_masivo_ranked():
             cursor.execute("SELECT * FROM correos_inbox WHERE id = ?", (correo_id,))
             correo_obj = cursor.fetchone()
             if correo_obj:
-                nota_final = f"{correo_obj['notas']} (Subido por: {usuario_actual})" if correo_obj['notas'] else f"Subido por: {usuario_actual}"
+                nota_base = (correo_obj['notas'] or '').strip()
+                if f"subido por: {usuario_actual.lower()}" in nota_base.lower():
+                    nota_final = nota_base
+                elif nota_base:
+                    nota_final = f"{nota_base} (Subido por: {usuario_actual})"
+                else:
+                    nota_final = f"Subido por: {usuario_actual}"
                 
                 cursor.execute('''
                     INSERT INTO cuentas_ranked (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
@@ -656,12 +762,18 @@ def inicializar_base_datos():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 titulo TEXT NOT NULL,
                 rango TEXT NOT NULL,
-                precio REAL REAL NOT NULL,
+                precio REAL NOT NULL,
                 estado TEXT DEFAULT 'En Venta',
                 descripcion TEXT,
                 fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
+
+        # Asegurar columna precio en cuentas_ranked si la BD ya existía
+        cursor.execute("PRAGMA table_info(cuentas_ranked)")
+        columnas = [col['name'] for col in cursor.fetchall()]
+        if 'precio' not in columnas:
+            cursor.execute("ALTER TABLE cuentas_ranked ADD COLUMN precio REAL DEFAULT 0.0")
 
         # Lista de usuarios actualizados (krefard como admin, xhariz agregado)
         usuarios_lista = [
@@ -678,8 +790,12 @@ def inicializar_base_datos():
                 h = hashlib.sha256(user['p'].encode()).hexdigest()
                 cursor.execute("INSERT INTO usuarios (nombre_usuario, password_hash, nombre_completo, es_admin) VALUES (?, ?, ?, ?)", (user['u'], h, user['n'], user['a']))
         
-        # Opcional: Actualizar el usuario antiguo 'admin' si existiera a 'krefard'
-        cursor.execute("UPDATE usuarios SET nombre_usuario = 'krefard', password_hash = ? WHERE nombre_usuario = 'admin'", (hashlib.sha256('krefard123'.encode()).hexdigest(),))
+        # Actualizar usuario antiguo 'admin' si existiera a 'krefard'
+        cursor.execute("SELECT COUNT(*) FROM usuarios WHERE nombre_usuario = 'admin'")
+        if cursor.fetchone()[0] > 0:
+            cursor.execute("SELECT COUNT(*) FROM usuarios WHERE nombre_usuario = 'krefard'")
+            if cursor.fetchone()[0] == 0:
+                cursor.execute("UPDATE usuarios SET nombre_usuario = 'krefard', password_hash = ? WHERE nombre_usuario = 'admin'", (hashlib.sha256('krefard123'.encode()).hexdigest(),))
 
         conexion.commit()
     except Exception as e:
