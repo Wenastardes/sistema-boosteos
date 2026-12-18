@@ -2,7 +2,6 @@
 
 {% set user_actual = (session.get('username') or '')|lower %}
 {% set es_xhariz = (user_actual == 'xhariz') %}
-{% set puede_transferir_inbox = (not es_xhariz) and (user_actual in ['milcao', 'krefard', 'admin'] or session.get('es_admin')) %}
 
 {% block title %}Correos Inbox - Boosteos Pro{% endblock %}
 
@@ -97,27 +96,23 @@
     </div>
     {% endif %}
 
-    <form method="POST" action="{{ url_for('transferir_masivo_correos') }}" id="formTransferirCorreos">
-        {% if puede_transferir_inbox %}
+    <form method="POST" action="{{ url_for('convertir_masivo_ranked') }}" id="formConvertirMasivo">
         <div class="card bg-dark text-white border-secondary mb-3">
             <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <input type="text" id="buscarInbox" class="form-control form-control-sm bg-black text-white border-secondary" style="width: 240px;" placeholder="🔍 Buscar correo o nota...">
+                {% if not es_xhariz %}
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <select name="destino_transferir" class="form-select form-select-sm bg-black text-white border-secondary" style="width: 210px;">
-                        <option value="comprados" selected>A Correos Inbox Comprados</option>
-                        <option value="gero">A Correos Gero</option>
-                    </select>
+                    <div class="input-group input-group-sm" style="width: 150px;">
+                        <span class="input-group-text bg-secondary text-white border-secondary">$</span>
+                        <input type="number" step="0.01" min="0" name="precio_general" class="form-control bg-black text-white border-secondary" placeholder="Precio" value="0.00" required>
+                    </div>
                     <button type="submit" class="btn btn-warning btn-sm text-dark fw-bold">
-                        <i class="fas fa-exchange-alt me-1"></i>Transferir Seleccionados
+                        <i class="fas fa-trophy me-1"></i>Enviar Seleccionados a Ranked Ready
                     </button>
                 </div>
+                {% endif %}
             </div>
         </div>
-        {% else %}
-        <div class="mb-3">
-            <input type="text" id="buscarInbox" class="form-control form-control-sm bg-black text-white border-secondary" style="max-width: 280px;" placeholder="🔍 Buscar correo o nota...">
-        </div>
-        {% endif %}
 
         <div class="card bg-dark text-white border-secondary">
             <div class="card-body p-0">
@@ -125,7 +120,7 @@
                     <table class="table table-dark table-hover mb-0 align-middle">
                         <thead>
                             <tr>
-                                {% if puede_transferir_inbox %}
+                                {% if not es_xhariz %}
                                 <th style="width: 40px;" class="text-center">
                                     <input type="checkbox" id="selectAllInbox" class="form-check-input" onclick="toggleAllInbox(this)">
                                 </th>
@@ -135,14 +130,14 @@
                                 <th>Proveedor</th>
                                 <th>Notas</th>
                                 {% if not es_xhariz %}
-                                <th class="text-center" style="width: 220px;">Acciones</th>
+                                <th class="text-center" style="width: 260px;">Acciones</th>
                                 {% endif %}
                             </tr>
                         </thead>
                         <tbody>
                             {% for c in correos %}
                             <tr>
-                                {% if puede_transferir_inbox %}
+                                {% if not es_xhariz %}
                                 <td class="text-center">
                                     <input type="checkbox" name="seleccionados" value="{{ c['id'] }}" class="form-check-input select-item-inbox">
                                 </td>
@@ -175,6 +170,13 @@
                                 <td class="text-center">
                                     <div class="d-inline-flex align-items-center gap-1 justify-content-center flex-wrap">
                                         <button type="button"
+                                                class="btn btn-success btn-sm fw-semibold"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalRankedInbox{{ c['id'] }}"
+                                                title="Enviar a Ranked Ready">
+                                            <i class="fas fa-trophy"></i>
+                                        </button>
+                                        <button type="button"
                                                 class="btn btn-warning btn-sm text-dark fw-semibold"
                                                 data-bs-toggle="modal"
                                                 data-bs-target="#modalEditarInbox{{ c['id'] }}"
@@ -192,7 +194,7 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="{% if puede_transferir_inbox %}6{% elif es_xhariz %}4{% else %}5{% endif %}" class="text-center text-muted py-4">
+                                <td colspan="{% if es_xhariz %}4{% else %}6{% endif %}" class="text-center text-muted py-4">
                                     No hay correos registrados.
                                 </td>
                             </tr>
@@ -207,6 +209,30 @@
 
 {% if not es_xhariz %}
 {% for c in correos %}
+<!-- Modal Enviar Individual a Ranked Ready -->
+<div class="modal fade" id="modalRankedInbox{{ c['id'] }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <form method="POST" action="{{ url_for('convertir_correo_ranked', id=c['id']) }}">
+                <div class="modal-header border-secondary">
+                    <h6 class="modal-title mb-0">Enviar a Ranked Ready</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <small class="text-muted d-block mb-2 text-break">{{ c['correo'] }}</small>
+                    <label class="form-label">Precio</label>
+                    <input type="number" step="0.01" min="0" name="precio_ranked" class="form-control bg-black text-white border-secondary" value="0.00" required>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success btn-sm fw-bold">Enviar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Editar Correo -->
 <div class="modal fade" id="modalEditarInbox{{ c['id'] }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content bg-dark text-white border-secondary">
