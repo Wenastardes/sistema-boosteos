@@ -596,7 +596,7 @@ def cuentas_ranked_ready():
         if request.method == 'POST':
             correo_cuenta = request.form.get('correo_cuenta')
             password_cuenta = request.form.get('password_cuenta')
-            precio = float(request.form.get('precio', 0.0) or 0.0)
+            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
             estado = request.form.get('estado', 'No Usada')
             notas_ingresadas = (request.form.get('notas') or '').strip()
             usuario_actual = session.get('username', 'Anónimo')
@@ -655,7 +655,7 @@ def cuentas_ranked_ready():
 def editar_cuenta_ranked(id):
     correo_cuenta = request.form.get('correo_cuenta')
     password_cuenta = request.form.get('password_cuenta')
-    precio = float(request.form.get('precio', 0.0) or 0.0)
+    precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
     estado = request.form.get('estado', 'No Usada')
     notas = (request.form.get('notas') or '').strip()
 
@@ -1170,7 +1170,7 @@ def cuentas_ranked_gero():
         if request.method == 'POST':
             correo_cuenta = request.form.get('correo_cuenta')
             password_cuenta = request.form.get('password_cuenta')
-            precio = float(request.form.get('precio', 0.0) or 0.0)
+            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
             estado = request.form.get('estado', 'No Usada')
             notas_ingresadas = (request.form.get('notas') or '').strip()
             usuario_actual = session.get('username', 'gero')
@@ -1203,6 +1203,92 @@ def cuentas_ranked_gero():
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/cuentas-ranked-gero/editar/<int:id>', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def editar_cuenta_ranked_gero(id):
+    correo_cuenta = (request.form.get('correo_cuenta') or '').strip()
+    password_cuenta = (request.form.get('password_cuenta') or '').strip()
+    precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+    estado = request.form.get('estado', 'No Usada')
+    notas = (request.form.get('notas') or '').strip()
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute(
+            "UPDATE cuentas_ranked_gero SET usuario_cuenta = ?, password_cuenta = ?, precio = ?, estado = ?, notas = ? WHERE id = ?",
+            (correo_cuenta, password_cuenta, precio, estado, notas, id)
+        )
+        conexion.commit()
+        flash('Cuenta Gero actualizada correctamente', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_gero'))
+
+@app.route('/cuentas-ranked-gero/transferir-masivo', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def transferir_masivo_ranked_gero():
+    ids_seleccionados = request.form.getlist('seleccionados')
+    destino = (request.form.get('destino_transferir') or 'venta_gero').strip().lower()
+
+    if not ids_seleccionados:
+        flash('Debes seleccionar al menos una cuenta para transferir', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
+
+    if destino != 'venta_gero':
+        flash('Solo se permite transferir a Cuentas para Vender Gero', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
+
+    rango = (request.form.get('rango') or '').strip()
+    precio_raw = (request.form.get('precio') or '').replace(',', '.').strip()
+    usuario_opcional = (request.form.get('usuario_opcional') or '').strip()
+
+    if not rango:
+        flash('Debes indicar el rango para transferir a Cuentas para Vender Gero', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
+
+    try:
+        precio = float(precio_raw)
+        if precio < 0:
+            raise ValueError()
+    except ValueError:
+        flash('Debes indicar un precio válido', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        contador = 0
+        for cuenta_id in ids_seleccionados:
+            cursor.execute("SELECT * FROM cuentas_ranked_gero WHERE id = ?", (cuenta_id,))
+            c = cursor.fetchone()
+            if not c:
+                continue
+            nota_base = (c['notas'] or '').strip()
+            partes_desc = [c['usuario_cuenta']]
+            if usuario_opcional:
+                partes_desc.append(f"Usuario: {usuario_opcional}")
+            if nota_base:
+                partes_desc.append(nota_base)
+            descripcion = " | ".join(partes_desc)
+
+            cursor.execute(
+                "INSERT INTO cuentas_venta_gero (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'En Venta', ?)",
+                (c['usuario_cuenta'], rango, precio, descripcion)
+            )
+            cursor.execute("DELETE FROM cuentas_ranked_gero WHERE id = ?", (cuenta_id,))
+            contador += 1
+
+        conexion.commit()
+        flash(f'{contador} cuenta(s) transferida(s) a Cuentas para Vender Gero', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_gero'))
 
 @app.route('/cuentas-ranked-gero/estado/<int:id>', methods=['POST'])
 @login_required
@@ -1301,7 +1387,7 @@ def cuentas_vender():
 
             titulo = request.form.get('titulo')
             rango = request.form.get('rango')
-            precio = float(request.form.get('precio', 0.0) or 0.0)
+            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
             estado = request.form.get('estado', 'En Venta')
             descripcion = request.form.get('descripcion', '')
 
@@ -1443,7 +1529,7 @@ def cuentas_vender_gero():
         if request.method == 'POST':
             titulo = request.form.get('titulo')
             rango = request.form.get('rango')
-            precio = float(request.form.get('precio', 0.0) or 0.0)
+            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
             estado = request.form.get('estado', 'En Venta')
             descripcion = request.form.get('descripcion', '')
 
