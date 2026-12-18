@@ -1,51 +1,50 @@
 {% extends "base.html" %}
 
-{% block title %}Correos Inbox Comprados - Sistema de Boosteos{% endblock %}
+{% block title %}Correos Inbox Comprados - Boosteos Pro{% endblock %}
 
 {% block content %}
 <div class="container py-4 text-white">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <h2><i class="fas fa-envelope-circle-check"></i> Correos Inbox Comprados</h2>
+        <h2 class="mb-0"><i class="fas fa-shopping-bag me-2 text-success"></i>Correos Inbox Comprados</h2>
         <div class="d-flex gap-2">
-            <a href="#form-registrar-comprado" class="btn btn-success btn-sm fw-bold">
-                <i class="fas fa-plus"></i> Registrar Nuevo
-            </a>
+            <a href="{{ url_for('correos_inbox') }}" class="btn btn-outline-info btn-sm">Ir a Correos Inbox</a>
             <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
         </div>
     </div>
 
-    <div id="form-registrar-comprado" class="card bg-dark text-white border-secondary mb-4">
+    <div class="card bg-dark text-white border-secondary mb-4">
         <div class="card-body">
             <h5 class="card-title mb-3">Registrar Correo Comprado</h5>
-            <form method="POST">
+            <form method="POST" action="{{ url_for('correos_inbox_comprados') }}">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label">Correo Electrónico</label>
-                        <input type="email" name="correo" class="form-control" required placeholder="correo@inbox.eu">
+                        <label class="form-label">Correo</label>
+                        <input type="text" name="correo" class="form-control bg-black text-white border-secondary" required>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Contraseña</label>
-                        <input type="text" name="password_correo" class="form-control" required>
+                        <input type="text" name="password_correo" class="form-control bg-black text-white border-secondary" required>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label">Proveedor</label>
-                        <select name="proveedor" class="form-select">
-                            <option value="inbox.eu" selected>inbox.eu</option>
-                            <option value="inbox.la">inbox.la</option>
-                        </select>
+                        <input type="text" name="proveedor" class="form-control bg-black text-white border-secondary" value="inbox.eu">
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Notas</label>
-                        <input type="text" name="notas" class="form-control" placeholder="Lote, proveedor, etc.">
+                        <input type="text" name="notas" class="form-control bg-black text-white border-secondary" placeholder="Opcional">
                     </div>
                 </div>
-                <button type="submit" class="btn btn-success mt-3 fw-bold">+ Guardar Correo Comprado</button>
+                <button type="submit" class="btn btn-success mt-3 fw-bold">+ Guardar Comprado</button>
             </form>
         </div>
     </div>
 
+    <div class="mb-3">
+        <input type="text" id="buscarComprados" class="form-control form-control-sm bg-black text-white border-secondary" style="max-width: 280px;" placeholder="🔍 Buscar correo o nota...">
+    </div>
+
     <div class="card bg-dark text-white border-secondary">
-        <div class="card-body">
+        <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-dark table-hover mb-0 align-middle">
                     <thead>
@@ -54,27 +53,49 @@
                             <th>Contraseña</th>
                             <th>Proveedor</th>
                             <th>Notas</th>
-                            <th>Fecha</th>
-                            <th class="text-center" style="width: 100px;">Acciones</th>
+                            <th class="text-center" style="width: 110px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for c in correos %}
                         <tr>
-                            <td>{{ c.correo }}</td>
-                            <td><code>{{ c.password_correo }}</code></td>
-                            <td><span class="badge bg-secondary">{{ c.proveedor }}</span></td>
-                            <td>{{ c.notas or '-' }}</td>
-                            <td class="text-muted"><small>{{ c.fecha_registro }}</small></td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="text-break">{{ c['correo'] }}</span>
+                                    <button type="button"
+                                            class="btn btn-outline-info btn-sm py-0 px-2 btn-copiar"
+                                            data-copy="{{ c['correo'] }}"
+                                            title="Copiar correo">
+                                        <i class="fas fa-copy me-1"></i>Copiar
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <code>{{ c['password_correo'] }}</code>
+                                    <button type="button"
+                                            class="btn btn-outline-warning btn-sm py-0 px-2 btn-copiar"
+                                            data-copy="{{ c['password_correo'] }}"
+                                            title="Copiar contraseña">
+                                        <i class="fas fa-key me-1"></i>Copiar
+                                    </button>
+                                </div>
+                            </td>
+                            <td>{{ c['proveedor'] or 'inbox.eu' }}</td>
+                            <td>{{ c['notas'] or '-' }}</td>
                             <td class="text-center">
-                                <form method="POST" action="{{ url_for('eliminar_correo_comprado', id=c.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar correo comprado?');">
-                                    <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></button>
+                                <form method="POST" action="{{ url_for('eliminar_correo_comprado', id=c['id']) }}" class="d-inline" onsubmit="return confirm('¿Eliminar correo comprado?');">
+                                    <button type="submit" class="btn btn-danger btn-sm" title="Eliminar">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
                                 </form>
                             </td>
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-3">No hay correos comprados registrados.</td>
+                            <td colspan="5" class="text-center text-muted py-4">
+                                No hay correos comprados registrados.
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -83,4 +104,55 @@
         </div>
     </div>
 </div>
+
+<script>
+    document.getElementById('buscarComprados')?.addEventListener('input', function () {
+        const q = this.value.toLowerCase();
+        document.querySelectorAll('table tbody tr').forEach(tr => {
+            tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+        });
+    });
+
+    function copiarTexto(texto, btn) {
+        const originalHtml = btn.innerHTML;
+        const marcarCopiado = () => {
+            btn.innerHTML = '<i class="fas fa-check me-1"></i>Copiado';
+            btn.classList.remove('btn-outline-info', 'btn-outline-warning');
+            btn.classList.add('btn-success', 'text-white');
+            setTimeout(() => {
+                btn.innerHTML = originalHtml;
+                btn.classList.remove('btn-success', 'text-white');
+                btn.classList.add(btn.dataset.variant || 'btn-outline-info');
+            }, 1400);
+        };
+
+        btn.dataset.variant = btn.classList.contains('btn-outline-warning') ? 'btn-outline-warning' : 'btn-outline-info';
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(texto).then(marcarCopiado).catch(() => fallbackCopy(texto, marcarCopiado));
+        } else {
+            fallbackCopy(texto, marcarCopiado);
+        }
+    }
+
+    function fallbackCopy(texto, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+            document.execCommand('copy');
+            cb();
+        } finally {
+            document.body.removeChild(ta);
+        }
+    }
+
+    document.querySelectorAll('.btn-copiar').forEach(btn => {
+        btn.addEventListener('click', () => copiarTexto(btn.dataset.copy || '', btn));
+    });
+</script>
 {% endblock %}

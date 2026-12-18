@@ -1,25 +1,30 @@
 {% extends "base.html" %}
 
-{% block title %}Correos Inbox - Sistema de Boosteos{% endblock %}
+{% set user_actual = (session.get('username') or '')|lower %}
+{% set es_xhariz = (user_actual == 'xhariz') %}
+{% set puede_transferir_inbox = (not es_xhariz) and (user_actual in ['milcao', 'krefard', 'admin'] or session.get('es_admin')) %}
+
+{% block title %}Correos Inbox - Boosteos Pro{% endblock %}
 
 {% block content %}
 <div class="container py-4 text-white">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <h2><i class="fas fa-envelope"></i> Correos Inbox</h2>
+        <h2 class="mb-0"><i class="fas fa-envelope me-2 text-info"></i>Correos Inbox</h2>
         <div class="d-flex gap-2">
-            <a href="#form-registrar-correo" class="btn btn-danger btn-sm fw-bold">
-                <i class="fas fa-plus"></i> Registrar Nuevo
-            </a>
-            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
+            {% if not es_xhariz %}
+                <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-outline-warning btn-sm">Ir a Ranked Ready</a>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
+            {% endif %}
         </div>
     </div>
 
-    <div class="row g-3 mb-3">
+    {% if not es_xhariz %}
+    <div class="row g-3 mb-4">
         <div class="col-md-4">
             <div class="card bg-dark text-white border-primary h-100">
                 <div class="card-body d-flex justify-content-between align-items-center py-3">
                     <div>
-                        <small class="text-muted d-block">Total Correos Inbox</small>
+                        <small class="text-muted d-block">Total Correos</small>
                         <h3 class="mb-0 fw-bold text-primary">{{ total_correos|default(0) }}</h3>
                     </div>
                     <i class="fas fa-inbox fa-2x text-primary opacity-75"></i>
@@ -30,7 +35,7 @@
             <div class="card bg-dark text-white border-success h-100">
                 <div class="card-body d-flex justify-content-between align-items-center py-3">
                     <div>
-                        <small class="text-muted d-block">Cuentas Vendidas</small>
+                        <small class="text-muted d-block">Vendidas</small>
                         <h3 class="mb-0 fw-bold text-success">{{ total_vendidas|default(0) }}</h3>
                     </div>
                     <i class="fas fa-check-circle fa-2x text-success opacity-75"></i>
@@ -41,7 +46,7 @@
             <div class="card bg-dark text-white border-warning h-100">
                 <div class="card-body d-flex justify-content-between align-items-center py-3">
                     <div>
-                        <small class="text-muted d-block">Cuentas No Vendidas</small>
+                        <small class="text-muted d-block">No Vendidas</small>
                         <h3 class="mb-0 fw-bold text-warning">{{ total_no_vendidas|default(0) }}</h3>
                     </div>
                     <i class="fas fa-clock fa-2x text-warning opacity-75"></i>
@@ -49,131 +54,147 @@
             </div>
         </div>
     </div>
+    {% endif %}
 
     <div class="card bg-dark text-white border-secondary mb-4">
-        <div class="card-body py-3">
-            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                <h6 class="card-title text-info mb-0"><i class="fas fa-users"></i> Correos Subidos por Usuario</h6>
-                {% if filtro_usuario %}
-                <a href="{{ url_for('correos_inbox') }}" class="btn btn-outline-light btn-sm py-0">
-                    Limpiar filtro ({{ filtro_usuario }})
-                </a>
-                {% endif %}
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                {% for usuario, cantidad in conteos_usuarios %}
-                <a href="{{ url_for('correos_inbox', usuario=usuario) }}"
-                   class="btn btn-sm {% if filtro_usuario|lower == usuario|lower %}btn-info text-dark fw-bold{% else %}btn-secondary text-white{% endif %} px-3 py-2 rounded-pill">
-                    <strong>{{ usuario }}</strong>: <span class="fw-bold">{{ cantidad }}</span>
-                </a>
-                {% else %}
-                <span class="text-muted small">Sin registros por usuario aún.</span>
-                {% endfor %}
-            </div>
-        </div>
-    </div>
-
-    <div id="form-registrar-correo" class="card bg-dark text-white border-secondary mb-4">
         <div class="card-body">
-            <h5 class="card-title mb-3">Registrar Correo</h5>
-            <form method="POST">
+            <h5 class="card-title mb-3">Registrar Correo Inbox</h5>
+            <form method="POST" action="{{ url_for('correos_inbox') }}">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label">Correo Electrónico</label>
-                        <input type="email" name="correo" class="form-control" required placeholder="correo@inbox.eu">
+                        <label class="form-label">Correo</label>
+                        <input type="text" name="correo" class="form-control bg-black text-white border-secondary" required>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Contraseña</label>
-                        <input type="text" name="password_correo" class="form-control" required>
+                        <input type="text" name="password_correo" class="form-control bg-black text-white border-secondary" required>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label">Proveedor</label>
-                        <select name="proveedor" class="form-select">
-                            <option value="inbox.eu" selected>inbox.eu</option>
-                            <option value="inbox.la">inbox.la</option>
-                        </select>
+                        <input type="text" name="proveedor" class="form-control bg-black text-white border-secondary" value="inbox.eu">
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Notas</label>
-                        <input type="text" name="notas" class="form-control" placeholder="Cuenta asociada, etc.">
+                        <input type="text" name="notas" class="form-control bg-black text-white border-secondary" placeholder="Opcional">
                     </div>
                 </div>
-                <button type="submit" class="btn btn-danger mt-3 fw-bold">+ Guardar Correo</button>
+                <button type="submit" class="btn btn-info text-dark mt-3 fw-bold">+ Guardar Correo</button>
             </form>
         </div>
     </div>
 
-    <form id="form-masivo-correos" method="POST">
-        <div class="card bg-dark text-white border-secondary mb-3">
-            <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
-                <input type="text" id="buscarCorreoInbox" class="form-control form-control-sm bg-black text-white border-secondary" style="width: 240px;" placeholder="🔍 Buscar correo o nota...">
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <div class="input-group input-group-sm" style="width: 170px;">
-                        <span class="input-group-text bg-secondary text-white border-secondary">$ Precio</span>
-                        <input type="number" step="0.01" name="precio_general" class="form-control" placeholder="0.00">
-                    </div>
-                    <button type="submit" formaction="{{ url_for('convertir_masivo_ranked') }}" class="btn btn-success btn-sm fw-bold">
-                        🚀 Enviar a Ranked
-                    </button>
+    {% if not es_xhariz and conteos_usuarios %}
+    <div class="card bg-dark text-white border-secondary mb-3">
+        <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+            <small class="text-muted me-1">Filtrar por usuario:</small>
+            <a href="{{ url_for('correos_inbox') }}" class="btn btn-sm {% if not filtro_usuario %}btn-light text-dark{% else %}btn-outline-light{% endif %}">Todos</a>
+            {% for usr, cnt in conteos_usuarios %}
+                <a href="{{ url_for('correos_inbox', usuario=usr) }}" class="btn btn-sm {% if filtro_usuario|lower == usr|lower %}btn-info text-dark{% else %}btn-outline-secondary{% endif %}">
+                    {{ usr }} ({{ cnt }})
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
 
-                    <select name="destino_transferir" class="form-select form-select-sm bg-black text-white border-info" style="width: 130px;">
-                        <option value="comprados">Comprados</option>
-                        <option value="gero">Gero</option>
+    <form method="POST" action="{{ url_for('transferir_masivo_correos') }}" id="formTransferirCorreos">
+        {% if puede_transferir_inbox %}
+        <div class="card bg-dark text-white border-secondary mb-3">
+            <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <input type="text" id="buscarInbox" class="form-control form-control-sm bg-black text-white border-secondary" style="width: 240px;" placeholder="🔍 Buscar correo o nota...">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <select name="destino_transferir" class="form-select form-select-sm bg-black text-white border-secondary" style="width: 210px;">
+                        <option value="comprados" selected>A Correos Inbox Comprados</option>
+                        <option value="gero">A Correos Gero</option>
                     </select>
-                    <button type="submit" formaction="{{ url_for('transferir_masivo_correos') }}" class="btn btn-info btn-sm text-dark fw-bold">
-                        <i class="fas fa-exchange-alt"></i> Transferir
+                    <button type="submit" class="btn btn-warning btn-sm text-dark fw-bold">
+                        <i class="fas fa-exchange-alt me-1"></i>Transferir Seleccionados
                     </button>
                 </div>
             </div>
         </div>
+        {% else %}
+        <div class="mb-3">
+            <input type="text" id="buscarInbox" class="form-control form-control-sm bg-black text-white border-secondary" style="max-width: 280px;" placeholder="🔍 Buscar correo o nota...">
+        </div>
+        {% endif %}
 
         <div class="card bg-dark text-white border-secondary">
-            <div class="card-body">
+            <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-dark table-hover mb-0 align-middle">
                         <thead>
                             <tr>
+                                {% if puede_transferir_inbox %}
                                 <th style="width: 40px;" class="text-center">
-                                    <input type="checkbox" id="selectAll" class="form-check-input" onclick="toggleAll(this)">
+                                    <input type="checkbox" id="selectAllInbox" class="form-check-input" onclick="toggleAllInbox(this)">
                                 </th>
+                                {% endif %}
                                 <th>Correo</th>
                                 <th>Contraseña</th>
                                 <th>Proveedor</th>
                                 <th>Notas</th>
-                                <th class="text-center" style="width: 260px;">Acciones / Ranked Ready</th>
+                                {% if not es_xhariz %}
+                                <th class="text-center" style="width: 220px;">Acciones</th>
+                                {% endif %}
                             </tr>
                         </thead>
                         <tbody>
-                            {% for correo in correos %}
+                            {% for c in correos %}
                             <tr>
+                                {% if puede_transferir_inbox %}
                                 <td class="text-center">
-                                    <input type="checkbox" name="seleccionados" value="{{ correo.id }}" class="form-check-input select-item">
+                                    <input type="checkbox" name="seleccionados" value="{{ c['id'] }}" class="form-check-input select-item-inbox">
                                 </td>
-                                <td>{{ correo.correo }}</td>
-                                <td><code>{{ correo.password_correo }}</code></td>
-                                <td><span class="badge bg-secondary">{{ correo.proveedor }}</span></td>
-                                <td>{{ correo.notas or '-' }}</td>
+                                {% endif %}
+                                <td>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <span class="text-break">{{ c['correo'] }}</span>
+                                        <button type="button"
+                                                class="btn btn-outline-info btn-sm py-0 px-2 btn-copiar"
+                                                data-copy="{{ c['correo'] }}"
+                                                title="Copiar correo">
+                                            <i class="fas fa-copy me-1"></i>Copiar
+                                        </button>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <code>{{ c['password_correo'] }}</code>
+                                        <button type="button"
+                                                class="btn btn-outline-warning btn-sm py-0 px-2 btn-copiar"
+                                                data-copy="{{ c['password_correo'] }}"
+                                                title="Copiar contraseña">
+                                            <i class="fas fa-key me-1"></i>Copiar
+                                        </button>
+                                    </div>
+                                </td>
+                                <td>{{ c['proveedor'] or 'inbox.eu' }}</td>
+                                <td>{{ c['notas'] or '-' }}</td>
+                                {% if not es_xhariz %}
                                 <td class="text-center">
                                     <div class="d-inline-flex align-items-center gap-1 justify-content-center flex-wrap">
-                                        <div class="input-group input-group-sm" style="width: 95px;">
-                                            <span class="input-group-text bg-secondary text-white border-secondary">$</span>
-                                            <input type="number" step="0.01" name="precio_ranked" form="form-indv-{{ correo.id }}" class="form-control" placeholder="Precio" required>
-                                        </div>
-                                        <form id="form-indv-{{ correo.id }}" action="{{ url_for('convertir_correo_ranked', id=correo.id) }}" method="POST" class="d-inline">
-                                            <button type="submit" class="btn btn-success btn-sm" title="Enviar a Ranked Ready">🚀</button>
-                                        </form>
-                                        <button type="button" class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditarCorreo-{{ correo.id }}" title="Editar">
-                                            <i class="fas fa-edit"></i>
+                                        <button type="button"
+                                                class="btn btn-warning btn-sm text-dark fw-semibold"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalEditarInbox{{ c['id'] }}"
+                                                title="Editar">
+                                            <i class="fas fa-pen"></i>
                                         </button>
-                                        <form method="POST" action="{{ url_for('eliminar_correo_inbox', id=correo.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar correo?');">
-                                            <button type="submit" class="btn btn-danger btn-sm" title="Eliminar"><i class="fas fa-trash"></i></button>
+                                        <form method="POST" action="{{ url_for('eliminar_correo_inbox', id=c['id']) }}" class="d-inline" onsubmit="return confirm('¿Eliminar correo?');">
+                                            <button type="submit" class="btn btn-danger btn-sm" title="Eliminar">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
                                         </form>
                                     </div>
                                 </td>
+                                {% endif %}
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="6" class="text-center text-muted py-3">No hay correos registrados.</td>
+                                <td colspan="{% if puede_transferir_inbox %}6{% elif es_xhariz %}4{% else %}5{% endif %}" class="text-center text-muted py-4">
+                                    No hay correos registrados.
+                                </td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -182,57 +203,99 @@
             </div>
         </div>
     </form>
-
-    {% for correo in correos %}
-    <div class="modal fade" id="modalEditarCorreo-{{ correo.id }}" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content bg-dark text-white border-secondary">
-                <form method="POST" action="{{ url_for('editar_correo_inbox', id=correo.id) }}">
-                    <div class="modal-header border-secondary">
-                        <h5 class="modal-title">Editar Correo</h5>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label">Correo</label>
-                            <input type="email" name="correo" class="form-control" value="{{ correo.correo }}" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Contraseña</label>
-                            <input type="text" name="password_correo" class="form-control" value="{{ correo.password_correo }}" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Proveedor</label>
-                            <select name="proveedor" class="form-select">
-                                <option value="inbox.eu" {% if correo.proveedor == 'inbox.eu' %}selected{% endif %}>inbox.eu</option>
-                                <option value="inbox.la" {% if correo.proveedor == 'inbox.la' %}selected{% endif %}>inbox.la</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Notas</label>
-                            <input type="text" name="notas" class="form-control" value="{{ correo.notas or '' }}">
-                        </div>
-                    </div>
-                    <div class="modal-footer border-secondary">
-                        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-warning text-dark fw-bold">Guardar Cambios</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-    {% endfor %}
 </div>
 
+{% if not es_xhariz %}
+{% for c in correos %}
+<div class="modal fade" id="modalEditarInbox{{ c['id'] }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <form method="POST" action="{{ url_for('editar_correo_inbox', id=c['id']) }}">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title">Editar Correo #{{ c['id'] }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Correo</label>
+                        <input type="text" name="correo" class="form-control bg-black text-white border-secondary" required value="{{ c['correo'] }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Contraseña</label>
+                        <input type="text" name="password_correo" class="form-control bg-black text-white border-secondary" required value="{{ c['password_correo'] }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Proveedor</label>
+                        <input type="text" name="proveedor" class="form-control bg-black text-white border-secondary" value="{{ c['proveedor'] or 'inbox.eu' }}">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Notas</label>
+                        <input type="text" name="notas" class="form-control bg-black text-white border-secondary" value="{{ c['notas'] or '' }}">
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning btn-sm text-dark fw-bold">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+
 <script>
-    function toggleAll(source) {
-        document.querySelectorAll('.select-item').forEach(cb => cb.checked = source.checked);
+    function toggleAllInbox(source) {
+        document.querySelectorAll('.select-item-inbox').forEach(cb => cb.checked = source.checked);
     }
-    document.getElementById('buscarCorreoInbox')?.addEventListener('input', function () {
+
+    document.getElementById('buscarInbox')?.addEventListener('input', function () {
         const q = this.value.toLowerCase();
         document.querySelectorAll('table tbody tr').forEach(tr => {
             tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
         });
+    });
+
+    function copiarTexto(texto, btn) {
+        const originalHtml = btn.innerHTML;
+        const marcarCopiado = () => {
+            btn.innerHTML = '<i class="fas fa-check me-1"></i>Copiado';
+            btn.classList.remove('btn-outline-info', 'btn-outline-warning');
+            btn.classList.add('btn-success', 'text-white');
+            setTimeout(() => {
+                btn.innerHTML = originalHtml;
+                btn.classList.remove('btn-success', 'text-white');
+                btn.classList.add(btn.dataset.variant || 'btn-outline-info');
+            }, 1400);
+        };
+
+        btn.dataset.variant = btn.classList.contains('btn-outline-warning') ? 'btn-outline-warning' : 'btn-outline-info';
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(texto).then(marcarCopiado).catch(() => fallbackCopy(texto, marcarCopiado));
+        } else {
+            fallbackCopy(texto, marcarCopiado);
+        }
+    }
+
+    function fallbackCopy(texto, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+            document.execCommand('copy');
+            cb();
+        } finally {
+            document.body.removeChild(ta);
+        }
+    }
+
+    document.querySelectorAll('.btn-copiar').forEach(btn => {
+        btn.addEventListener('click', () => copiarTexto(btn.dataset.copy || '', btn));
     });
 </script>
 {% endblock %}
