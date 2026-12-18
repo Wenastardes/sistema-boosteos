@@ -999,8 +999,9 @@ def convertir_correo_ranked(id):
                 """,
                 (correo_obj['correo'], correo_obj['password_correo'], precio, nota_final)
             )
+            cursor.execute("DELETE FROM correos_inbox WHERE id = ?", (id,))
             conexion.commit()
-            flash('¡Cuenta enviada a Ranked Ready con éxito!', 'success')
+            flash('¡Cuenta movida a Ranked Ready con éxito!', 'success')
         else:
             flash('El correo no existe', 'error')
     except Exception as e:
@@ -1051,10 +1052,11 @@ def convertir_masivo_ranked():
                     """,
                     (correo_obj['correo'], correo_obj['password_correo'], precio_general, nota_final)
                 )
+                cursor.execute("DELETE FROM correos_inbox WHERE id = ?", (correo_id,))
                 contador += 1
 
         conexion.commit()
-        flash(f'¡{contador} cuentas enviadas a Ranked Ready con éxito por {usuario_actual}!', 'success')
+        flash(f'¡{contador} cuentas movidas a Ranked Ready con éxito por {usuario_actual}!', 'success')
     except Exception as e:
         flash(f'Error en la conversión masiva: {e}', 'error')
     finally:
@@ -1141,8 +1143,9 @@ def convertir_correo_gero_ranked(id):
                 "INSERT INTO cuentas_ranked_gero (usuario_cuenta, password_cuenta, nivel, precio, estado, notas) VALUES (?, ?, '', ?, 'No Usada', ?)",
                 (correo_obj['correo'], correo_obj['password_correo'], precio, nota_final)
             )
+            cursor.execute("DELETE FROM correos_gero WHERE id = ?", (id,))
             conexion.commit()
-            flash('Cuenta enviada a Ranked Ready', 'success')
+            flash('Cuenta movida a Ranked Ready Gero', 'success')
     finally:
         cursor.close()
         conexion.close()
@@ -1175,9 +1178,10 @@ def convertir_masivo_gero_ranked():
                     "INSERT INTO cuentas_ranked_gero (usuario_cuenta, password_cuenta, nivel, precio, estado, notas) VALUES (?, ?, '', ?, 'No Usada', ?)",
                     (correo_obj['correo'], correo_obj['password_correo'], precio_general, nota_final)
                 )
+                cursor.execute("DELETE FROM correos_gero WHERE id = ?", (correo_id,))
                 contador += 1
         conexion.commit()
-        flash(f'{contador} cuentas enviadas a Ranked Ready', 'success')
+        flash(f'{contador} cuentas movidas a Ranked Ready Gero', 'success')
     finally:
         cursor.close()
         conexion.close()
