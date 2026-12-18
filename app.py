@@ -64,7 +64,7 @@ def puede_ver_inbox_comprados():
     return usuario_actual_nombre() in ('milcao', 'krefard', 'admin')
 
 def puede_agregar_cuentas_venta():
-    return usuario_actual_nombre() in ('milcao', 'pache')
+    return usuario_actual_nombre() in ('milcao', 'pache', 'krefard', 'admin')
 
 def extraer_usuario_de_nota(nota, usuarios_conocidos):
     """Intenta identificar qué usuario subió el registro a partir de la columna notas."""
@@ -678,10 +678,35 @@ def editar_cuenta_ranked(id):
 @bloquear_si_es_gero
 def transferir_masivo_ranked():
     ids_seleccionados = request.form.getlist('seleccionados')
-    destino = request.form.get('destino_transferir', 'gero')
+    destino = (request.form.get('destino_transferir') or 'venta').strip().lower()
+    user_actual = usuario_actual_nombre()
 
     if not ids_seleccionados:
         flash('Debes seleccionar al menos una cuenta para transferir', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
+
+    if destino == 'gero':
+        flash('Ya no se transfieren cuentas a Gero desde Ranked Ready', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
+
+    if user_actual not in ('milcao', 'pache', 'krefard', 'admin') and not es_admin_o_krefard():
+        flash('No tienes permiso para transferir cuentas de Ranked Ready a Ventas', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
+
+    rango = (request.form.get('rango') or '').strip()
+    precio_raw = (request.form.get('precio') or '').replace(',', '.').strip()
+    usuario_opcional = (request.form.get('usuario_opcional') or '').strip()
+
+    if not rango:
+        flash('Debes indicar el rango para transferir a Ventas', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
+
+    try:
+        precio = float(precio_raw)
+        if precio < 0:
+            raise ValueError()
+    except ValueError:
+        flash('Debes indicar un precio válido para transferir a Ventas', 'error')
         return redirect(url_for('cuentas_ranked_ready'))
 
     conexion = crear_conexion()
@@ -693,22 +718,23 @@ def transferir_masivo_ranked():
             c = cursor.fetchone()
             if not c:
                 continue
-            if destino == 'gero':
-                cursor.execute(
-                    "INSERT INTO cuentas_ranked_gero (usuario_cuenta, password_cuenta, nivel, precio, estado, notas) VALUES (?, ?, ?, ?, ?, ?)",
-                    (c['usuario_cuenta'], c['password_cuenta'], c['nivel'], c['precio'], c['estado'], c['notas'])
-                )
-            else:
-                cursor.execute(
-                    "INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'En Venta', ?)",
-                    (c['usuario_cuenta'], c['nivel'] or 'Ranked Ready', c['precio'] or 0.0, c['notas'] or '')
-                )
+            nota_base = (c['notas'] or '').strip()
+            partes_desc = [c['usuario_cuenta']]
+            if usuario_opcional:
+                partes_desc.append(f"Usuario: {usuario_opcional}")
+            if nota_base:
+                partes_desc.append(nota_base)
+            descripcion = " | ".join(partes_desc)
+
+            cursor.execute(
+                "INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'En Venta', ?)",
+                (c['usuario_cuenta'], rango, precio, descripcion)
+            )
             cursor.execute("DELETE FROM cuentas_ranked WHERE id = ?", (cuenta_id,))
             contador += 1
 
         conexion.commit()
-        nombre_dest = 'Cuentas Ranked Gero' if destino == 'gero' else 'Cuentas para Vender'
-        flash(f'{contador} cuenta(s) transferida(s) a {nombre_dest}', 'success')
+        flash(f'{contador} cuenta(s) transferida(s) a Cuentas para Vender', 'success')
     finally:
         cursor.close()
         conexion.close()
@@ -1303,6 +1329,44 @@ def cuentas_vender():
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/cuentas-vender/editar/<int:id>', methods=['POST'])
+@login_required
+@bloquear_si_es_gero
+def editar_cuenta_venta(id):
+    if not puede_agregar_cuentas_venta():
+        flash('No tienes permiso para editar cuentas en esta sección', 'error')
+        return redirect(url_for('cuentas_vender'))
+
+    titulo = (request.form.get('titulo') or '').strip()
+    rango = (request.form.get('rango') or '').strip()
+    precio_raw = (request.form.get('precio') or '0').replace(',', '.').strip()
+    estado = (request.form.get('estado') or 'En Venta').strip()
+    descripcion = (request.form.get('descripcion') or '').strip()
+
+    try:
+        precio = float(precio_raw)
+    except ValueError:
+        flash('Precio inválido', 'error')
+        return redirect(url_for('cuentas_vender'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute(
+            """
+            UPDATE cuentas_venta
+            SET titulo = ?, rango = ?, precio = ?, estado = ?, descripcion = ?
+            WHERE id = ?
+            """,
+            (titulo, rango, precio, estado, descripcion, id)
+        )
+        conexion.commit()
+        flash('Cuenta actualizada correctamente', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_vender'))
 
 @app.route('/cuentas-vender/transferir/<int:id>', methods=['POST'])
 @login_required

@@ -1,254 +1,217 @@
 {% extends "base.html" %}
 
-{% block title %}Cuentas Ranked Ready - Sistema de Boosteos{% endblock %}
+{% set user_actual = (session.get('username') or '')|lower %}
+{% set puede_agregar = user_actual in ['milcao', 'pache', 'krefard', 'xhariz', 'admin'] %}
+
+{% block title %}Cuentas para Vender - Boosteos Pro{% endblock %}
 
 {% block content %}
 <div class="container py-4 text-white">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <h2><i class="fas fa-shield-alt"></i> Cuentas Ranked Ready</h2>
+        <h2 class="mb-0"><i class="fas fa-coins me-2"></i>Cuentas para Vender</h2>
         <div class="d-flex gap-2">
-            <a href="#form-registrar-ranked" class="btn btn-warning btn-sm text-dark fw-bold">
-                <i class="fas fa-plus"></i> Registrar Nuevo
-            </a>
+            {% if puede_agregar %}
+            <button type="button" class="btn btn-primary btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalAgregarCuenta">
+                <i class="fas fa-plus me-1"></i>Agregar Cuenta
+            </button>
+            {% endif %}
             <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
         </div>
     </div>
 
     <div class="row g-3 mb-3">
-        <div class="col-md-4">
-            <div class="card bg-dark text-white border-primary h-100">
-                <div class="card-body d-flex justify-content-between align-items-center py-3">
+        <div class="col-md-6">
+            <div class="card bg-dark text-white border-secondary h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
                     <div>
-                        <small class="text-muted d-block">Total Cuentas Ranked Ready</small>
-                        <h3 class="mb-0 fw-bold text-primary">{{ total_cuentas|default(0) }}</h3>
+                        <small class="text-info d-block">Total Cuentas Anotadas</small>
+                        <h3 class="mb-0 fw-bold">${{ "%.2f"|format((total_cuentas|default(0))|float) }}</h3>
                     </div>
-                    <i class="fas fa-layer-group fa-2x text-primary opacity-75"></i>
+                    <i class="fas fa-database fa-2x text-info opacity-75"></i>
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card bg-dark text-white border-success h-100">
-                <div class="card-body d-flex justify-content-between align-items-center py-3">
+        <div class="col-md-6">
+            <div class="card bg-dark text-white border-secondary h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
                     <div>
-                        <small class="text-muted d-block">Cuentas Vendidas</small>
-                        <h3 class="mb-0 fw-bold text-success">{{ total_vendidas|default(0) }}</h3>
+                        <small class="text-muted d-block">Mitad Cada Uno (Total / 2)</small>
+                        <h3 class="mb-0 fw-bold text-success">${{ "%.2f"|format(((total_cuentas|default(0))|float) / 2) }}</h3>
                     </div>
-                    <i class="fas fa-check-circle fa-2x text-success opacity-75"></i>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card bg-dark text-white border-warning h-100">
-                <div class="card-body d-flex justify-content-between align-items-center py-3">
-                    <div>
-                        <small class="text-muted d-block">Cuentas No Vendidas</small>
-                        <h3 class="mb-0 fw-bold text-warning">{{ total_no_vendidas|default(0) }}</h3>
-                    </div>
-                    <i class="fas fa-clock fa-2x text-warning opacity-75"></i>
+                    <i class="fas fa-divide fa-2x text-secondary opacity-75"></i>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card bg-dark text-white border-secondary mb-4">
-        <div class="card-body py-3">
-            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                <h6 class="card-title text-info mb-0"><i class="fas fa-users"></i> Cuentas Subidas por Usuario</h6>
-                {% if filtro_usuario %}
-                <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-outline-light btn-sm py-0">
-                    Limpiar filtro ({{ filtro_usuario }})
-                </a>
-                {% endif %}
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                {% for usuario, cantidad in conteos_usuarios %}
-                <a href="{{ url_for('cuentas_ranked_ready', usuario=usuario) }}"
-                   class="btn btn-sm {% if filtro_usuario|lower == usuario|lower %}btn-info text-dark fw-bold{% else %}btn-secondary text-white{% endif %} px-3 py-2 rounded-pill">
-                    <strong>{{ usuario }}</strong>: <span class="fw-bold">{{ cantidad }}</span>
-                </a>
-                {% else %}
-                <span class="text-muted small">Sin registros por usuario aún.</span>
-                {% endfor %}
+    <div class="alert alert-info py-2 mb-4" role="alert">
+        <i class="fas fa-info-circle me-1"></i>
+        Solo <strong>milcao</strong> y <strong>pache</strong> (y cuentas autorizadas) pueden agregar cuentas en esta sección.
+    </div>
+
+    <div class="card bg-dark text-white border-secondary">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-dark table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Título</th>
+                            <th>Rango</th>
+                            <th>Precio</th>
+                            <th>50% c/u</th>
+                            <th>Estado</th>
+                            <th>Descripción</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cuenta in cuentas %}
+                        {% set precio_val = (cuenta.precio or 0)|float %}
+                        <tr>
+                            <td class="fw-semibold">{{ cuenta.titulo }}</td>
+                            <td><span class="badge bg-primary">{{ cuenta.rango }}</span></td>
+                            <td class="text-success fw-semibold">${{ "%.2f"|format(precio_val) }}</td>
+                            <td class="text-info">${{ "%.2f"|format(precio_val / 2) }}</td>
+                            <td>
+                                <form method="POST" action="{{ url_for('cambiar_estado_cuenta_venta', id=cuenta.id) }}" class="d-inline">
+                                    <select name="estado"
+                                            class="form-select form-select-sm border-0 {% if cuenta.estado == 'Vendida' %}bg-success text-white{% elif cuenta.estado == 'Reservada' %}bg-warning text-dark{% else %}bg-primary text-white{% endif %}"
+                                            onchange="this.form.submit()">
+                                        <option value="Disponible" {% if cuenta.estado == 'Disponible' %}selected{% endif %}>Disponible</option>
+                                        <option value="Reservada" {% if cuenta.estado == 'Reservada' %}selected{% endif %}>Reservada</option>
+                                        <option value="Vendida" {% if cuenta.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
+                                    </select>
+                                </form>
+                            </td>
+                            <td>{{ cuenta.descripcion }}</td>
+                            <td class="text-end">
+                                <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                                    <button type="button"
+                                            class="btn btn-warning btn-sm text-dark fw-semibold"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalEditarCuenta{{ cuenta.id }}"
+                                            title="Editar cuenta">
+                                        <i class="fas fa-pen me-1"></i>Editar
+                                    </button>
+                                    <form method="POST" action="{{ url_for('transferir_cuenta_venta', id=cuenta.id) }}" class="d-inline-flex gap-1">
+                                        <select name="usuario_destino" class="form-select form-select-sm bg-dark text-white border-secondary" style="width: 105px;">
+                                            {% for u in usuarios|default(['admin', 'gero', 'krefard', 'xhariz', 'milcao', 'pache']) %}
+                                            <option value="{{ u }}" {% if cuenta.asignado_a == u %}selected{% endif %}>{{ u }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button type="submit" class="btn btn-success btn-sm">Transferir</button>
+                                    </form>
+                                    <form method="POST" action="{{ url_for('eliminar_cuenta_venta', id=cuenta.id) }}" class="d-inline" onsubmit="return confirm('¿Eliminar esta cuenta?');">
+                                        <button type="submit" class="btn btn-danger btn-sm" title="Eliminar">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">No hay cuentas registradas.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
+</div>
 
-    <div class="card bg-dark text-white border-info mb-4 shadow-sm">
-        <div class="card-body d-flex justify-content-between align-items-center py-3">
-            <div>
-                <h5 class="card-title text-info mb-0"><i class="fas fa-wallet"></i> Valor Total Inventario Activo</h5>
-                <small class="text-muted">Suma de cuentas disponibles (excluye vendidas)</small>
-            </div>
-            <h3 class="text-success fw-bold mb-0">${{ "%.2f"|format(total_precio_activo|default(0.0)) }}</h3>
-        </div>
-    </div>
-
-    <div id="form-registrar-ranked" class="card bg-dark text-white border-secondary mb-4">
-        <div class="card-body">
-            <h5 class="card-title mb-3">Agregar Cuenta Ranked Ready</h5>
-            <form method="POST">
-                <div class="row g-3">
-                    <div class="col-md-3">
-                        <label class="form-label">Correo</label>
-                        <input type="text" name="correo_cuenta" class="form-control" placeholder="correo@ejemplo.com" required>
+{% if puede_agregar %}
+<div class="modal fade" id="modalAgregarCuenta" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <form method="POST" action="{{ url_for('agregar_cuenta_venta') }}">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title"><i class="fas fa-plus me-2"></i>Agregar Cuenta</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Título</label>
+                        <input type="text" name="titulo" class="form-control bg-black text-white border-secondary" required placeholder="Ej. Netibex / noc">
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Contraseña</label>
-                        <input type="text" name="password_cuenta" class="form-control" required>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Rango</label>
+                            <input type="text" name="rango" class="form-control bg-black text-white border-secondary" required placeholder="Ej. GC1, gc1">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Precio (USD)</label>
+                            <input type="number" step="0.01" min="0" name="precio" class="form-control bg-black text-white border-secondary" required value="0.00">
+                        </div>
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Precio ($)</label>
-                        <input type="number" step="0.01" name="precio" class="form-control" placeholder="0.00" required>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Estado Inicial</label>
-                        <select name="estado" class="form-select">
-                            <option value="No Usada" selected>No Usada</option>
-                            <option value="Usada">Usada</option>
+                    <div class="mb-3">
+                        <label class="form-label">Estado</label>
+                        <select name="estado" class="form-select bg-black text-white border-secondary">
+                            <option value="Disponible">Disponible</option>
+                            <option value="Reservada">Reservada</option>
                             <option value="Vendida">Vendida</option>
-                            <option value="Publicada">Publicada</option>
                         </select>
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Notas</label>
-                        <input type="text" name="notas" class="form-control" placeholder="Detalles">
+                    <div class="mb-3">
+                        <label class="form-label">Descripción / Correo</label>
+                        <input type="text" name="descripcion" class="form-control bg-black text-white border-secondary" required placeholder="correo@inbox.eu">
                     </div>
                 </div>
-                <button type="submit" class="btn btn-warning mt-3 text-dark fw-bold">+ Guardar Cuenta</button>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold">Guardar Cuenta</button>
+                </div>
             </form>
         </div>
     </div>
+</div>
+{% endif %}
 
-    <form method="POST" action="{{ url_for('transferir_masivo_ranked') }}">
-        <div class="card bg-dark text-white border-secondary mb-3">
-            <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
-                <input type="text" id="buscarRanked" class="form-control form-control-sm bg-black text-white border-secondary" style="width: 240px;" placeholder="🔍 Buscar cuenta o nota...">
-                <div class="d-flex align-items-center gap-2">
-                    <select name="destino_transferir" class="form-select form-select-sm bg-black text-white border-info" style="width: 130px;">
-                        <option value="gero">Gero</option>
-                        <option value="venta">A Venta</option>
-                    </select>
-                    <button type="submit" class="btn btn-info btn-sm text-dark fw-bold">
-                        <i class="fas fa-exchange-alt"></i> Transferir Seleccionados
-                    </button>
+{% for cuenta in cuentas %}
+<div class="modal fade" id="modalEditarCuenta{{ cuenta.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <form method="POST" action="{{ url_for('editar_cuenta_venta', id=cuenta.id) }}">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title"><i class="fas fa-pen me-2"></i>Editar Cuenta #{{ cuenta.id }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
-            </div>
-        </div>
-
-        <div class="card bg-dark text-white border-secondary">
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-dark table-hover mb-0 align-middle">
-                        <thead>
-                            <tr>
-                                <th style="width: 40px;" class="text-center">
-                                    <input type="checkbox" id="selectAll" class="form-check-input" onclick="toggleAll(this)">
-                                </th>
-                                <th>Correo</th>
-                                <th>Contraseña</th>
-                                <th>Precio</th>
-                                <th style="width: 180px;">Estado</th>
-                                <th>Notas</th>
-                                <th class="text-center" style="width: 140px;">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for c in cuentas %}
-                            <tr>
-                                <td class="text-center">
-                                    <input type="checkbox" name="seleccionados" value="{{ c.id }}" class="form-check-input select-item">
-                                </td>
-                                <td>{{ c.usuario_cuenta }}</td>
-                                <td><code>{{ c.password_cuenta }}</code></td>
-                                <td class="text-success fw-bold">${{ "%.2f"|format(c.precio or 0.0) }}</td>
-                                <td>
-                                    <form method="POST" action="{{ url_for('cambiar_estado_cuenta_ranked', id=c.id) }}">
-                                        <select name="estado" class="form-select form-select-sm fw-semibold {% if c.estado == 'No Usada' %}bg-primary text-white border-primary{% elif c.estado == 'Usada' %}bg-secondary text-white border-secondary{% elif c.estado == 'Vendida' %}bg-success text-white border-success{% else %}bg-warning text-dark border-warning{% endif %}" onchange="this.form.submit()">
-                                            <option value="No Usada" {% if c.estado == 'No Usada' %}selected{% endif %}>No Usada</option>
-                                            <option value="Usada" {% if c.estado == 'Usada' %}selected{% endif %}>Usada</option>
-                                            <option value="Vendida" {% if c.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
-                                            <option value="Publicada" {% if c.estado == 'Publicada' %}selected{% endif %}>Publicada</option>
-                                        </select>
-                                    </form>
-                                </td>
-                                <td>{{ c.notas or '-' }}</td>
-                                <td class="text-center">
-                                    <button type="button" class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditarRanked-{{ c.id }}" title="Editar">
-                                        <i class="fas fa-edit"></i>
-                                    </button>
-                                    <form method="POST" action="{{ url_for('eliminar_cuenta_ranked', id=c.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar esta cuenta ranked?');">
-                                        <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></button>
-                                    </form>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="7" class="text-center text-muted py-3">No hay cuentas registradas.</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Título</label>
+                        <input type="text" name="titulo" class="form-control bg-black text-white border-secondary" required value="{{ cuenta.titulo }}">
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Rango</label>
+                            <input type="text" name="rango" class="form-control bg-black text-white border-secondary" required value="{{ cuenta.rango }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Precio (USD)</label>
+                            <input type="number" step="0.01" min="0" name="precio" class="form-control bg-black text-white border-secondary" required value="{{ '%.2f'|format((cuenta.precio or 0)|float) }}">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Estado</label>
+                        <select name="estado" class="form-select bg-black text-white border-secondary">
+                            <option value="Disponible" {% if cuenta.estado == 'Disponible' %}selected{% endif %}>Disponible</option>
+                            <option value="Reservada" {% if cuenta.estado == 'Reservada' %}selected{% endif %}>Reservada</option>
+                            <option value="Vendida" {% if cuenta.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Descripción / Correo</label>
+                        <input type="text" name="descripcion" class="form-control bg-black text-white border-secondary" required value="{{ cuenta.descripcion }}">
+                    </div>
                 </div>
-            </div>
-        </div>
-    </form>
-
-    {% for c in cuentas %}
-    <div class="modal fade" id="modalEditarRanked-{{ c.id }}" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content bg-dark text-white border-secondary">
-                <form method="POST" action="{{ url_for('editar_cuenta_ranked', id=c.id) }}">
-                    <div class="modal-header border-secondary">
-                        <h5 class="modal-title">Editar Cuenta Ranked Ready</h5>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label">Correo</label>
-                            <input type="text" name="correo_cuenta" class="form-control" value="{{ c.usuario_cuenta }}" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Contraseña</label>
-                            <input type="text" name="password_cuenta" class="form-control" value="{{ c.password_cuenta }}" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Precio ($)</label>
-                            <input type="number" step="0.01" name="precio" class="form-control" value="{{ c.precio or 0.0 }}" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Estado</label>
-                            <select name="estado" class="form-select">
-                                <option value="No Usada" {% if c.estado == 'No Usada' %}selected{% endif %}>No Usada</option>
-                                <option value="Usada" {% if c.estado == 'Usada' %}selected{% endif %}>Usada</option>
-                                <option value="Vendida" {% if c.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
-                                <option value="Publicada" {% if c.estado == 'Publicada' %}selected{% endif %}>Publicada</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Notas</label>
-                            <input type="text" name="notas" class="form-control" value="{{ c.notas or '' }}">
-                        </div>
-                    </div>
-                    <div class="modal-footer border-secondary">
-                        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-warning text-dark fw-bold">Guardar Cambios</button>
-                    </div>
-                </form>
-            </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning btn-sm text-dark fw-bold">Guardar Cambios</button>
+                </div>
+            </form>
         </div>
     </div>
-    {% endfor %}
 </div>
-
-<script>
-    function toggleAll(source) {
-        document.querySelectorAll('.select-item').forEach(cb => cb.checked = source.checked);
-    }
-    document.getElementById('buscarRanked')?.addEventListener('input', function () {
-        const q = this.value.toLowerCase();
-        document.querySelectorAll('table tbody tr').forEach(tr => {
-            tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
-        });
-    });
-</script>
+{% endfor %}
 {% endblock %}
