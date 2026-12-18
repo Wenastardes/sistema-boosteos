@@ -14,7 +14,6 @@
         </div>
     </div>
 
-    <!-- Saldos disponibles -->
     <div class="row g-3 mb-4">
         <div class="col-md-4">
             <div class="card bg-dark text-white border-info h-100">
@@ -42,21 +41,20 @@
         </div>
     </div>
 
-    <!-- Botones de Filtro -->
     <div class="d-flex flex-wrap gap-2 mb-4">
-        <a href="{{ url_for('historial_ganancias', filtro='todos') }}" class="btn btn-sm {% if filtro == 'todos' %}btn-light fw-bold{% else %}btn-outline-light{% endif %}">
+        <a href="{{ url_for('historial_ganancias', filtro='todos') }}" class="btn btn-sm {% if filtro == 'todos' %}btn-light text-dark fw-bold{% else %}btn-dark border-light text-white{% endif %}">
             Todos
         </a>
-        <a href="{{ url_for('historial_ganancias', filtro='boosteos') }}" class="btn btn-sm {% if filtro == 'boosteos' %}btn-info text-dark fw-bold{% else %}btn-outline-info{% endif %}">
+        <a href="{{ url_for('historial_ganancias', filtro='boosteos') }}" class="btn btn-sm {% if filtro == 'boosteos' %}btn-info text-dark fw-bold{% else %}btn-dark border-info text-info{% endif %}">
             Boosteos Completados
         </a>
-        <a href="{{ url_for('historial_ganancias', filtro='cuentas_vendidas') }}" class="btn btn-sm {% if filtro == 'cuentas_vendidas' %}btn-primary fw-bold{% else %}btn-outline-primary{% endif %}">
+        <a href="{{ url_for('historial_ganancias', filtro='cuentas_vendidas') }}" class="btn btn-sm {% if filtro == 'cuentas_vendidas' %}btn-primary fw-bold{% else %}btn-dark border-primary text-light{% endif %}">
             Ganado de Cuentas Vendidas
         </a>
-        <a href="{{ url_for('historial_ganancias', filtro='transferencias') }}" class="btn btn-sm {% if filtro == 'transferencias' %}btn-success fw-bold{% else %}btn-outline-success{% endif %}">
+        <a href="{{ url_for('historial_ganancias', filtro='transferencias') }}" class="btn btn-sm {% if filtro == 'transferencias' %}btn-success fw-bold{% else %}btn-dark border-success text-success{% endif %}">
             Transferencias Recibidas
         </a>
-        <a href="{{ url_for('historial_ganancias', filtro='retiros') }}" class="btn btn-sm {% if filtro == 'retiros' %}btn-warning text-dark fw-bold{% else %}btn-outline-warning{% endif %}">
+        <a href="{{ url_for('historial_ganancias', filtro='retiros') }}" class="btn btn-sm {% if filtro == 'retiros' %}btn-warning text-dark fw-bold{% else %}btn-dark border-warning text-warning{% endif %}">
             Retiros Realizados
         </a>
     </div>
@@ -206,7 +204,6 @@
     {% endif %}
 </div>
 
-<!-- Modal Retirar -->
 <div class="modal fade" id="modalRetirar" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content bg-dark text-white border-secondary">

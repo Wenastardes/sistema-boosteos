@@ -20,12 +20,12 @@
                         <div class="rounded-circle bg-danger text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
                             <i class="fas fa-envelope fs-4"></i>
                         </div>
-                        <h5 class="fw-bold text-dark">Correos Gero</h5>
-                        <p class="text-muted small">Tus correos inbox y conversión a Ranked Gero</p>
+                        <h5 class="fw-bold text-dark">Correos Inbox</h5>
+                        <p class="text-muted small">Tus correos inbox y conversión a Ranked Ready</p>
                     </div>
                     <div class="mt-3">
                         <a href="{{ url_for('correos_gero') }}" class="btn btn-danger px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-inbox me-1"></i> Abrir Correos Gero
+                            <i class="fas fa-inbox me-1"></i> Abrir Inbox
                         </a>
                     </div>
                 </div>
@@ -39,12 +39,12 @@
                         <div class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
                             <i class="fas fa-shield-alt fs-4"></i>
                         </div>
-                        <h5 class="fw-bold text-dark">Cuentas Ranked Gero</h5>
-                        <p class="text-muted small">Inventario de cuentas Ranked Gero</p>
+                        <h5 class="fw-bold text-dark">Cuentas Ranked Ready</h5>
+                        <p class="text-muted small">Inventario de cuentas listas y habilitadas</p>
                     </div>
                     <div class="mt-3">
                         <a href="{{ url_for('cuentas_ranked_gero') }}" class="btn btn-warning text-dark px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-gamepad me-1"></i> Ver Ranked Gero
+                            <i class="fas fa-gamepad me-1"></i> Ver Cuentas
                         </a>
                     </div>
                 </div>
@@ -58,12 +58,12 @@
                         <div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
                             <i class="fas fa-tags fs-4"></i>
                         </div>
-                        <h5 class="fw-bold text-dark">Cuentas para Vender Gero</h5>
+                        <h5 class="fw-bold text-dark">Cuentas para Vender</h5>
                         <p class="text-muted small">Tu sección privada de cuentas en venta</p>
                     </div>
                     <div class="mt-3">
                         <a href="{{ url_for('cuentas_vender_gero') }}" class="btn btn-secondary px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-shopping-cart me-1"></i> Ver Vender Gero
+                            <i class="fas fa-shopping-cart me-1"></i> Ver Catálogo
                         </a>
                     </div>
                 </div>
@@ -71,7 +71,6 @@
         </div>
     </div>
     {% else %}
-    <!-- Tarjetas de Métricas Superiores -->
     <div class="row g-4 mb-4">
         <div class="col-md-6">
             <div class="card border-0 shadow-sm text-white rounded-4 h-100" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);">
@@ -99,33 +98,35 @@
         </div>
     </div>
 
-    <!-- Desglose de Dinero Ganado: Boosteo, Cuentas Vendidas y Total Ganado -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-dark text-white">
+    <!-- Desglose de Dinero Ganado (paleta clara/violeta/esmeralda) -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white">
         <div class="card-body p-4">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <h5 class="fw-bold mb-0"><i class="fas fa-coins text-success me-2"></i> Dinero Ganado</h5>
+                <h5 class="fw-bold mb-0 text-dark">
+                    <i class="fas fa-coins text-success me-2"></i> Dinero Ganado
+                </h5>
                 <a href="{{ url_for('historial_ganancias') }}" class="btn btn-success btn-sm fw-bold rounded-pill px-3">
                     <i class="fas fa-list-ul me-1"></i> Ver Historial / Retirar
                 </a>
             </div>
             <div class="row g-3">
                 <div class="col-md-4">
-                    <div class="p-3 rounded-3 border border-info bg-black bg-opacity-25">
-                        <small class="text-info d-block fw-semibold">Boosteo</small>
-                        <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3" style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(139, 92, 246, 0.12)); border: 1px solid rgba(99, 102, 241, 0.35);">
+                        <small class="d-block fw-semibold" style="color: #4f46e5;">Boosteo</small>
+                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="p-3 rounded-3 border border-primary bg-black bg-opacity-25">
-                        <small class="text-primary d-block fw-semibold">Cuentas Vendidas (50%)</small>
-                        <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3" style="background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(168, 85, 247, 0.14)); border: 1px solid rgba(139, 92, 246, 0.4);">
+                        <small class="d-block fw-semibold" style="color: #7c3aed;">Cuentas Vendidas (50%)</small>
+                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
                     </div>
                 </div>
                 <div class="col-md-4">
                     <a href="{{ url_for('historial_ganancias') }}" class="text-decoration-none d-block">
-                        <div class="p-3 rounded-3 border border-success bg-success bg-opacity-25">
-                            <small class="text-success d-block fw-semibold">Total Ganado</small>
-                            <h4 class="fw-bold mb-0 text-success">${{ "%.2f"|format(total_ganado|default(0.0)) }}</h4>
+                        <div class="p-3 rounded-3 text-white" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.25);">
+                            <small class="d-block fw-semibold text-white-50">Total Ganado</small>
+                            <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(total_ganado|default(0.0)) }}</h4>
                         </div>
                     </a>
                 </div>
@@ -133,7 +134,6 @@
         </div>
     </div>
 
-    <!-- Fila 1: Accesos Rápidos Principales -->
     <div class="row g-4 mb-4">
         <div class="col-md-4">
             <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
@@ -193,7 +193,6 @@
         </div>
     </div>
 
-    <!-- Fila 2: Módulos de Cuentas y Correos -->
     <div class="row g-4 mb-4">
         <div class="col-md-4">
             <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
@@ -253,7 +252,6 @@
         </div>
     </div>
 
-    <!-- Fila 3: Secciones Restringidas (Gero y Comprados) -->
     {% if puede_ver_gero or puede_ver_comprados %}
     <div class="row g-4">
         {% if puede_ver_gero %}
@@ -302,7 +300,7 @@
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
                         <div class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                            <i class="fas fa-envelope-circle-check fs-4"></i>
+                            <i class="fas fa-envelope-open-text fs-4"></i>
                         </div>
                         <h5 class="fw-bold text-dark">Correos Inbox Comprados</h5>
                         <p class="text-muted small">Exclusivo para milcao y administrador</p>
