@@ -4,12 +4,17 @@
 
 {% block content %}
 <div class="container py-4 text-white">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h2><i class="fas fa-envelope"></i> Correos Inbox</h2>
-        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
+        <div class="d-flex gap-2">
+            <a href="#form-registrar-correo" class="btn btn-danger btn-sm fw-bold">
+                <i class="fas fa-plus"></i> Registrar Nuevo
+            </a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
+        </div>
     </div>
 
-    <!-- Contadores Generales: Total, Vendidas y No Vendidas -->
+    <!-- Contadores Generales -->
     <div class="row g-3 mb-3">
         <div class="col-md-4">
             <div class="card bg-dark text-white border-primary h-100">
@@ -46,15 +51,23 @@
         </div>
     </div>
 
-    <!-- Contador Visual de Cuentas Subidas por Usuario -->
+    <!-- Botones de Filtro: Correos Subidos por Usuario -->
     <div class="card bg-dark text-white border-secondary mb-4">
         <div class="card-body py-3">
-            <h6 class="card-title text-info mb-2"><i class="fas fa-users"></i> Correos Subidos por Usuario</h6>
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                <h6 class="card-title text-info mb-0"><i class="fas fa-users"></i> Correos Subidos por Usuario</h6>
+                {% if filtro_usuario %}
+                <a href="{{ url_for('correos_inbox') }}" class="btn btn-outline-light btn-sm py-0">
+                    Limpiar filtro ({{ filtro_usuario }})
+                </a>
+                {% endif %}
+            </div>
             <div class="d-flex flex-wrap gap-2">
                 {% for usuario, cantidad in conteos_usuarios %}
-                <span class="badge bg-secondary fs-6 fw-normal px-3 py-2">
-                    <strong>{{ usuario }}</strong>: <span class="fw-bold text-white">{{ cantidad }}</span>
-                </span>
+                <a href="{{ url_for('correos_inbox', usuario=usuario) }}"
+                   class="btn btn-sm {% if filtro_usuario|lower == usuario|lower %}btn-info text-dark fw-bold{% else %}btn-secondary text-white{% endif %} px-3 py-2 rounded-pill">
+                    <strong>{{ usuario }}</strong>: <span class="fw-bold">{{ cantidad }}</span>
+                </a>
                 {% else %}
                 <span class="text-muted small">Sin registros por usuario aún.</span>
                 {% endfor %}
@@ -63,7 +76,7 @@
     </div>
 
     <!-- Formulario para agregar correo individual -->
-    <div class="card bg-dark text-white border-secondary mb-4">
+    <div id="form-registrar-correo" class="card bg-dark text-white border-secondary mb-4">
         <div class="card-body">
             <h5 class="card-title mb-3">Registrar Correo</h5>
             <form method="POST">
@@ -123,7 +136,7 @@
                                 <th>Contraseña</th>
                                 <th>Proveedor</th>
                                 <th>Notas</th>
-                                <th class="text-center" style="width: 240px;">Acciones / Ranked Ready</th>
+                                <th class="text-center" style="width: 340px;">Acciones / Ranked Ready</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -137,9 +150,8 @@
                                 <td><span class="badge bg-secondary">{{ correo.proveedor }}</span></td>
                                 <td>{{ correo.notas or '-' }}</td>
                                 <td class="text-center">
-                                    <div class="d-inline-flex align-items-center gap-1 justify-content-center">
-                                        <!-- Envío individual con precio -->
-                                        <div class="input-group input-group-sm" style="width: 110px;">
+                                    <div class="d-inline-flex align-items-center gap-1 justify-content-center flex-wrap">
+                                        <div class="input-group input-group-sm" style="width: 100px;">
                                             <span class="input-group-text bg-secondary text-white border-secondary">$</span>
                                             <input type="number" step="0.01" name="precio_ranked" form="form-indv-{{ correo.id }}" class="form-control" placeholder="Precio" required>
                                         </div>
@@ -148,12 +160,21 @@
                                                 🚀 Ranked
                                             </button>
                                         </form>
-                                    </div>
 
-                                    <!-- Botón Eliminar -->
-                                    <form method="POST" action="{{ url_for('eliminar_correo_inbox', id=correo.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar correo?');" class="ms-1">
-                                        <button type="submit" class="btn btn-danger btn-sm" title="Eliminar"><i class="fas fa-trash"></i></button>
-                                    </form>
+                                        <form method="POST" action="{{ url_for('transferir_correo_inbox', id=correo.id) }}" class="d-inline-flex align-items-center gap-1">
+                                            <select name="destino" class="form-select form-select-sm bg-dark text-white border-info" style="width: 105px;">
+                                                <option value="comprados">Comprados</option>
+                                                <option value="gero">Gero</option>
+                                            </select>
+                                            <button type="submit" class="btn btn-info btn-sm text-dark fw-bold" title="Transferir correo">
+                                                Transferir
+                                            </button>
+                                        </form>
+
+                                        <form method="POST" action="{{ url_for('eliminar_correo_inbox', id=correo.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar correo?');">
+                                            <button type="submit" class="btn btn-danger btn-sm" title="Eliminar"><i class="fas fa-trash"></i></button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                             {% else %}
@@ -171,8 +192,8 @@
 
 <script>
     function toggleAll(source) {
-        checkboxes = document.querySelectorAll('.select-item');
-        for(let i=0, n=checkboxes.length; i<n; i++) {
+        const checkboxes = document.querySelectorAll('.select-item');
+        for (let i = 0, n = checkboxes.length; i < n; i++) {
             checkboxes[i].checked = source.checked;
         }
     }

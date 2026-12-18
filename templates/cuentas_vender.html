@@ -4,13 +4,46 @@
 
 {% block content %}
 <div class="container py-4 text-white">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h2><i class="fas fa-tags"></i> Cuentas para Vender</h2>
-        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
+        <div class="d-flex gap-2">
+            {% if puede_crear %}
+            <a href="#form-vender" class="btn btn-primary btn-sm fw-bold">
+                <i class="fas fa-plus"></i> Registrar Nuevo
+            </a>
+            {% endif %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
+        </div>
     </div>
 
-    <!-- Formulario para agregar -->
-    <div class="card bg-dark text-white border-secondary mb-4">
+    <!-- Totales y División 50/50 -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card bg-dark text-white border-info h-100">
+                <div class="card-body d-flex justify-content-between align-items-center py-3">
+                    <div>
+                        <small class="text-info d-block">Total Cuentas Anotadas</small>
+                        <h3 class="mb-0 fw-bold text-white">${{ "%.2f"|format(total_cuentas_venta|default(0.0)) }}</h3>
+                    </div>
+                    <i class="fas fa-coins fa-2x text-info opacity-75"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card bg-dark text-white border-success h-100">
+                <div class="card-body d-flex justify-content-between align-items-center py-3">
+                    <div>
+                        <small class="text-success d-block">Mitad Cada Uno (Total / 2)</small>
+                        <h3 class="mb-0 fw-bold text-success">${{ "%.2f"|format(mitad_cada_uno|default(0.0)) }}</h3>
+                    </div>
+                    <i class="fas fa-divide fa-2x text-success opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if puede_crear %}
+    <div id="form-vender" class="card bg-dark text-white border-secondary mb-4">
         <div class="card-body">
             <h5 class="card-title mb-3">Publicar Cuenta en Venta</h5>
             <form method="POST">
@@ -44,8 +77,12 @@
             </form>
         </div>
     </div>
+    {% else %}
+    <div class="alert alert-info">
+        <i class="fas fa-info-circle"></i> Solo <strong>milcao</strong> y <strong>pache</strong> pueden agregar cuentas en esta sección.
+    </div>
+    {% endif %}
 
-    <!-- Listado -->
     <div class="card bg-dark text-white border-secondary">
         <div class="card-body">
             <div class="table-responsive">
@@ -55,9 +92,10 @@
                             <th>Título</th>
                             <th>Rango</th>
                             <th>Precio</th>
+                            <th>50% c/u</th>
                             <th style="width: 170px;">Estado</th>
                             <th>Descripción</th>
-                            <th class="text-center" style="width: 100px;">Acciones</th>
+                            <th class="text-center" style="width: 240px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -66,6 +104,7 @@
                             <td class="fw-bold">{{ c.titulo }}</td>
                             <td><span class="badge bg-primary">{{ c.rango }}</span></td>
                             <td class="text-success fw-bold">${{ "%.2f"|format(c.precio|float) }}</td>
+                            <td class="text-info fw-bold">${{ "%.2f"|format((c.precio|float) / 2.0) }}</td>
                             <td>
                                 <form method="POST" action="{{ url_for('cambiar_estado_cuenta_venta', id=c.id) }}">
                                     <select name="estado" class="form-select form-select-sm fw-semibold {% if c.estado == 'En Venta' %}bg-warning text-dark border-warning{% elif c.estado == 'Vendida' %}bg-success text-white border-success{% else %}bg-secondary text-white border-secondary{% endif %}" onchange="this.form.submit()">
@@ -77,14 +116,26 @@
                             </td>
                             <td>{{ c.descripcion or '-' }}</td>
                             <td class="text-center">
-                                <form method="POST" action="{{ url_for('eliminar_cuenta_venta', id=c.id) }}" style="display:inline;" onsubmit="return confirm('¿Retirar cuenta de venta?');">
-                                    <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></button>
-                                </form>
+                                <div class="d-inline-flex align-items-center gap-1 justify-content-center flex-wrap">
+                                    <form method="POST" action="{{ url_for('transferir_ganancia_cuenta_venta', id=c.id) }}" class="d-inline-flex align-items-center gap-1">
+                                        <select name="destino_usuario" class="form-select form-select-sm bg-dark text-white border-success" style="width: 95px;">
+                                            <option value="{{ session.get('username') }}" selected>{{ session.get('username') }}</option>
+                                            <option value="milcao">milcao</option>
+                                            <option value="pache">pache</option>
+                                        </select>
+                                        <button type="submit" class="btn btn-success btn-sm fw-bold" title="Transferir 50% a Total Ganado con registro de origen">
+                                            Transferir
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{{ url_for('eliminar_cuenta_venta', id=c.id) }}" style="display:inline;" onsubmit="return confirm('¿Retirar cuenta de venta?');">
+                                        <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-3">No hay cuentas en venta.</td>
+                            <td colspan="7" class="text-center text-muted py-3">No hay cuentas en venta.</td>
                         </tr>
                         {% endfor %}
                     </tbody>

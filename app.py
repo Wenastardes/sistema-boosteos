@@ -2,8 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 import sqlite3
 import hashlib
 import re
-from datetime import datetime, timedelta
-from functools import wraps
+from datetime import timedelta
 import os
 
 app = Flask(__name__)
@@ -35,7 +34,7 @@ def verificar_login(username, password):
     conexion = crear_conexion()
     if not conexion:
         return None
-    
+
     cursor = conexion.cursor()
     try:
         password_hash = hash_password(password)
@@ -43,14 +42,28 @@ def verificar_login(username, password):
             "SELECT id, nombre_usuario, nombre_completo, es_admin FROM usuarios WHERE nombre_usuario = ? AND password_hash = ?",
             (username, password_hash)
         )
-        usuario = cursor.fetchone()
-        return usuario
+        return cursor.fetchone()
     except Exception as e:
         print(f"Error: {e}")
         return None
     finally:
         cursor.close()
         conexion.close()
+
+def usuario_actual_nombre():
+    return (session.get('username') or '').strip().lower()
+
+def es_admin_o_krefard():
+    return bool(session.get('es_admin')) or usuario_actual_nombre() in ('krefard', 'admin')
+
+def puede_ver_secciones_gero():
+    return usuario_actual_nombre() in ('gero', 'krefard', 'admin', 'milcao')
+
+def puede_ver_inbox_comprados():
+    return usuario_actual_nombre() in ('milcao', 'krefard', 'admin')
+
+def puede_agregar_cuentas_venta():
+    return usuario_actual_nombre() in ('milcao', 'pache')
 
 def extraer_usuario_de_nota(nota, usuarios_conocidos):
     """Intenta identificar qué usuario subió el registro a partir de la columna notas."""
@@ -59,7 +72,6 @@ def extraer_usuario_de_nota(nota, usuarios_conocidos):
     nota_limpia = nota.strip()
     nota_lower = nota_limpia.lower()
 
-    # Buscar patrones explícitos como "Subido por: krefard" o "(Subido por: xhariz)"
     match = re.search(r'subido por:\s*([a-zA-Z0-9_-]+)', nota_lower)
     if match:
         candidato = match.group(1).strip()
@@ -68,10 +80,14 @@ def extraer_usuario_de_nota(nota, usuarios_conocidos):
                 return u
         return candidato
 
-    # Buscar si la nota coincide o empieza con algún usuario conocido
     for u in usuarios_conocidos:
         u_low = u.lower()
-        if nota_lower == u_low or nota_lower.startswith(u_low + " ") or nota_lower.startswith(u_low + "(") or nota_lower.startswith(u_low + ","):
+        if (
+            nota_lower == u_low
+            or nota_lower.startswith(u_low + " ")
+            or nota_lower.startswith(u_low + "(")
+            or nota_lower.startswith(u_low + ",")
+        ):
             return u
 
     return None
@@ -95,6 +111,71 @@ def calcular_conteos_por_usuario(filas, campo_nota, usuarios_conocidos):
         resultado.append((u, cnt))
     return resultado
 
+def calcular_resumen_ganancias(cursor, usuario_id, username):
+    """
+    Calcula:
+    - total_boosteos_bruto: suma de boosteos del usuario
+    - total_cuentas_vendidas_bruto: suma de cuentas marcadas como 'Vendida' dividida entre 2 (más transferencias recibidas)
+    - retirado_boosteos / retirado_cuentas / total_retirado
+    - saldo_boosteos / saldo_cuentas_vendidas / total_ganado
+    """
+    cursor.execute(
+        "SELECT COALESCE(SUM(precio), 0) as total FROM boosteos WHERE usuario_id = ?",
+        (usuario_id,)
+    )
+    boosteos_bruto = float(cursor.fetchone()['total'] or 0.0)
+
+    cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_venta WHERE estado = 'Vendida'")
+    ventas_bruto_global = float(cursor.fetchone()['total'] or 0.0)
+    mitad_ventas_global = ventas_bruto_global / 2.0
+
+    cursor.execute(
+        "SELECT COALESCE(SUM(monto), 0) as total FROM transferencias_ganancias WHERE usuario_destino = ?",
+        (username,)
+    )
+    transferencias_recibidas = float(cursor.fetchone()['total'] or 0.0)
+
+    # Si el usuario participa en la división 50/50 de cuentas para vender, recibe su mitad;
+    # además, cualquier transferencia explícita dirigida a su perfil también se suma al registro.
+    if username in ('milcao', 'pache'):
+        cuentas_vendidas_bruto = mitad_ventas_global + transferencias_recibidas
+    else:
+        cuentas_vendidas_bruto = transferencias_recibidas
+
+    cursor.execute(
+        """
+        SELECT
+            COALESCE(SUM(descuento_boosteos), 0) as desc_b,
+            COALESCE(SUM(descuento_cuentas), 0) as desc_c,
+            COALESCE(SUM(monto_total), 0) as total_ret
+        FROM retiros_ganancias
+        WHERE usuario_id = ?
+        """,
+        (usuario_id,)
+    )
+    ret_row = cursor.fetchone()
+    retirado_boosteos = float(ret_row['desc_b'] or 0.0)
+    retirado_cuentas = float(ret_row['desc_c'] or 0.0)
+    total_retirado = float(ret_row['total_ret'] or 0.0)
+
+    saldo_boosteos = max(0.0, boosteos_bruto - retirado_boosteos)
+    saldo_cuentas_vendidas = max(0.0, cuentas_vendidas_bruto - retirado_cuentas)
+    total_ganado = max(0.0, saldo_boosteos + saldo_cuentas_vendidas)
+
+    return {
+        'boosteos_bruto': boosteos_bruto,
+        'cuentas_vendidas_bruto': cuentas_vendidas_bruto,
+        'ventas_bruto_global': ventas_bruto_global,
+        'mitad_ventas_global': mitad_ventas_global,
+        'transferencias_recibidas': transferencias_recibidas,
+        'retirado_boosteos': retirado_boosteos,
+        'retirado_cuentas': retirado_cuentas,
+        'total_retirado': total_retirado,
+        'saldo_boosteos': saldo_boosteos,
+        'saldo_cuentas_vendidas': saldo_cuentas_vendidas,
+        'total_ganado': total_ganado,
+    }
+
 # ============================================================================
 # DECORADORES
 # ============================================================================
@@ -108,14 +189,29 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
-def admin_required(f):
+def bloquear_si_es_gero(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'user_id' not in session:
-            flash('Debes iniciar sesión primero', 'error')
-            return redirect(url_for('login'))
-        if not session.get('es_admin'):
-            flash('No tienes permisos de administrador', 'error')
+        if usuario_actual_nombre() == 'gero':
+            flash('Tu cuenta solo tiene acceso a tus secciones asignadas', 'error')
+            return redirect(url_for('dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def permiso_gero_secciones_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not puede_ver_secciones_gero():
+            flash('No tienes permiso para acceder a esta sección', 'error')
+            return redirect(url_for('dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def permiso_inbox_comprados_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not puede_ver_inbox_comprados():
+            flash('Solo milcao y el administrador pueden ver esta sección', 'error')
             return redirect(url_for('dashboard'))
         return f(*args, **kwargs)
     return decorated_function
@@ -133,8 +229,8 @@ def index():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
+        username = (request.form.get('username') or '').strip()
+        password = request.form.get('password') or ''
         usuario = verificar_login(username, password)
         if usuario:
             session.permanent = True
@@ -144,8 +240,7 @@ def login():
             session['es_admin'] = bool(usuario['es_admin'])
             flash(f'¡Bienvenido, {usuario["nombre_completo"]}!', 'success')
             return redirect(url_for('dashboard'))
-        else:
-            flash('Usuario o contraseña incorrectos', 'error')
+        flash('Usuario o contraseña incorrectos', 'error')
     return render_template('login.html')
 
 @app.route('/logout')
@@ -158,14 +253,14 @@ def logout():
 @login_required
 def cambiar_contrasena():
     if request.method == 'POST':
-        password_actual = request.form.get('password_actual')
-        nueva_password = request.form.get('nueva_password')
-        
+        password_actual = request.form.get('password_actual') or ''
+        nueva_password = request.form.get('nueva_password') or ''
+
         usuario = verificar_login(session['username'], password_actual)
         if not usuario:
             flash('Contraseña actual incorrecta', 'error')
             return redirect(url_for('cambiar_contrasena'))
-        
+
         conexion = crear_conexion()
         cursor = conexion.cursor()
         try:
@@ -180,7 +275,7 @@ def cambiar_contrasena():
     return render_template('cambiar_contrasena.html')
 
 # ============================================================================
-# RUTAS PRINCIPALES
+# RUTAS PRINCIPALES Y GANANCIAS / RETIROS
 # ============================================================================
 
 @app.route('/dashboard')
@@ -189,39 +284,174 @@ def dashboard():
     conexion = crear_conexion()
     if not conexion:
         flash('Error al conectar con la base de datos', 'error')
-        return render_template('dashboard.html', mis_stats={}, mis_boosteos_count=0, total_ganado=0.0)
+        return render_template('dashboard.html', mis_boosteos_count=0, total_ganado=0.0)
+
     cursor = conexion.cursor()
     try:
-        cursor.execute('''
-            SELECT COUNT(*) as total, COALESCE(SUM(precio), 0) as total_ganado
-            FROM boosteos WHERE usuario_id = ?
-        ''', (session['user_id'],))
-        mis_stats = cursor.fetchone()
-        
-        mis_boosteos_count = mis_stats['total'] if mis_stats else 0
-        total_ganado = float(mis_stats['total_ganado']) if mis_stats else 0.0
+        username = usuario_actual_nombre()
+        es_gero = (username == 'gero')
 
-        stats_generales = None
-        usuarios_stats = []
-        if session.get('es_admin'):
-            cursor.execute('SELECT COUNT(*) as total_boosteos, COALESCE(SUM(precio), 0) as total_general FROM boosteos')
-            stats_generales = cursor.fetchone()
-            cursor.execute('''
-                SELECT u.nombre_completo, COUNT(b.id) as total, COALESCE(SUM(b.precio), 0) as ganado
-                FROM usuarios u
-                LEFT JOIN boosteos b ON u.id = b.usuario_id
-                WHERE u.es_admin = 0 GROUP BY u.id, u.nombre_completo
-            ''')
-            usuarios_stats = cursor.fetchall()
+        cursor.execute("SELECT COUNT(*) as total FROM boosteos WHERE usuario_id = ?", (session['user_id'],))
+        mis_stats = cursor.fetchone()
+        mis_boosteos_count = mis_stats['total'] if mis_stats else 0
+
+        resumen = calcular_resumen_ganancias(cursor, session['user_id'], username)
 
         return render_template(
-            'dashboard.html', 
-            mis_stats=mis_stats, 
+            'dashboard.html',
+            es_gero=es_gero,
+            puede_ver_gero=puede_ver_secciones_gero(),
+            puede_ver_comprados=puede_ver_inbox_comprados(),
             mis_boosteos_count=mis_boosteos_count,
-            total_ganado=total_ganado,
-            stats_generales=stats_generales, 
-            usuarios_stats=usuarios_stats
+            ganancia_boosteos=resumen['saldo_boosteos'],
+            ganancia_cuentas_vendidas=resumen['saldo_cuentas_vendidas'],
+            total_ganado=resumen['total_ganado'],
         )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/historial-ganancias')
+@login_required
+@bloquear_si_es_gero
+def historial_ganancias():
+    filtro = request.args.get('filtro', 'todos')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        username = usuario_actual_nombre()
+        resumen = calcular_resumen_ganancias(cursor, session['user_id'], username)
+
+        cursor.execute(
+            """
+            SELECT id, nombre_cliente, precio, rango_inicio, rango_final, fecha_registro, notas, completado
+            FROM boosteos
+            WHERE usuario_id = ?
+            ORDER BY fecha_registro DESC
+            """,
+            (session['user_id'],)
+        )
+        boosteos_lista = cursor.fetchall()
+
+        cursor.execute(
+            """
+            SELECT id, titulo, rango, precio, estado, descripcion, fecha_publicacion
+            FROM cuentas_venta
+            WHERE estado = 'Vendida'
+            ORDER BY fecha_publicacion DESC
+            """
+        )
+        cuentas_vendidas_lista = cursor.fetchall()
+
+        cursor.execute(
+            """
+            SELECT id, monto, origen, usuario_origen, detalle, fecha_transferencia
+            FROM transferencias_ganancias
+            WHERE usuario_destino = ?
+            ORDER BY fecha_transferencia DESC
+            """,
+            (username,)
+        )
+        transferencias_lista = cursor.fetchall()
+
+        cursor.execute(
+            """
+            SELECT id, monto_total, descuento_boosteos, descuento_cuentas, fuentes, fecha_retiro
+            FROM retiros_ganancias
+            WHERE usuario_id = ?
+            ORDER BY fecha_retiro DESC
+            """,
+            (session['user_id'],)
+        )
+        retiros_lista = cursor.fetchall()
+
+        return render_template(
+            'historial_ganancias.html',
+            filtro=filtro,
+            resumen=resumen,
+            boosteos=boosteos_lista,
+            cuentas_vendidas=cuentas_vendidas_lista,
+            transferencias=transferencias_lista,
+            retiros=retiros_lista,
+            username=username,
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/retirar-ganancias', methods=['POST'])
+@login_required
+@bloquear_si_es_gero
+def retirar_ganancias():
+    try:
+        monto = float(request.form.get('monto', 0.0) or 0.0)
+    except ValueError:
+        monto = 0.0
+
+    fuentes = request.form.getlist('fuentes')  # 'boosteos', 'cuentas_vendidas'
+    if monto <= 0:
+        flash('Ingresa un monto mayor a 0 para retirar', 'error')
+        return redirect(url_for('historial_ganancias'))
+
+    if not fuentes:
+        flash('Debes seleccionar al menos una fuente (Boosteos o Cuentas Vendidas)', 'error')
+        return redirect(url_for('historial_ganancias'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        username = usuario_actual_nombre()
+        resumen = calcular_resumen_ganancias(cursor, session['user_id'], username)
+
+        usar_b = 'boosteos' in fuentes
+        usar_c = 'cuentas_vendidas' in fuentes
+
+        disp_b = resumen['saldo_boosteos'] if usar_b else 0.0
+        disp_c = resumen['saldo_cuentas_vendidas'] if usar_c else 0.0
+        disponible_sel = disp_b + disp_c
+
+        if monto > disponible_sel + 1e-6:
+            flash(f'El monto (${monto:.2f}) supera el saldo disponible en las fuentes elegidas (${disponible_sel:.2f})', 'error')
+            return redirect(url_for('historial_ganancias'))
+
+        desc_b = 0.0
+        desc_c = 0.0
+
+        if usar_b and usar_c:
+            # Reparte el retiro entre ambos saldos de forma equitativa y ajusta si uno no alcanza
+            mitad = monto / 2.0
+            if disp_b >= mitad and disp_c >= mitad:
+                desc_b = mitad
+                desc_c = mitad
+            elif disp_b < mitad:
+                desc_b = disp_b
+                desc_c = min(disp_c, monto - desc_b)
+            else:
+                desc_c = disp_c
+                desc_b = min(disp_b, monto - desc_c)
+        elif usar_b:
+            desc_b = monto
+        elif usar_c:
+            desc_c = monto
+
+        monto_real = desc_b + desc_c
+        fuentes_texto = " + ".join(
+            [("Boosteos" if f == "boosteos" else "Cuentas Vendidas") for f in fuentes]
+        )
+
+        cursor.execute(
+            """
+            INSERT INTO retiros_ganancias (usuario_id, monto_total, descuento_boosteos, descuento_cuentas, fuentes)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (session['user_id'], monto_real, desc_b, desc_c, fuentes_texto)
+        )
+        conexion.commit()
+        flash(
+            f'Retiro de ${monto_real:.2f} registrado (Boosteos: -${desc_b:.2f} | Cuentas Vendidas: -${desc_c:.2f})',
+            'success'
+        )
+        return redirect(url_for('historial_ganancias'))
     finally:
         cursor.close()
         conexion.close()
@@ -233,6 +463,7 @@ def dashboard():
 @app.route('/registrar', methods=['GET', 'POST'], endpoint='registrar_boosteo')
 @app.route('/registrar-boosteo', methods=['GET', 'POST'], endpoint='registrar')
 @login_required
+@bloquear_si_es_gero
 def registrar_boosteo():
     if request.method == 'POST':
         nombre_cliente = request.form.get('nombre_cliente')
@@ -240,17 +471,20 @@ def registrar_boosteo():
         rango_inicio = request.form.get('rango_inicio')
         rango_final = request.form.get('rango_final')
         notas = request.form.get('notas', '')
-        completado = 1 if request.form.get('completado') else 0
-        
+        completado = 1 if request.form.get('completado') == '1' or request.form.get('completado') else 0
+
         conexion = crear_conexion()
-        if not conexion: 
+        if not conexion:
             return redirect(url_for('registrar_boosteo'))
         cursor = conexion.cursor()
         try:
-            cursor.execute('''
+            cursor.execute(
+                """
                 INSERT INTO boosteos (usuario_id, nombre_cliente, precio, rango_inicio, rango_final, notas, completado)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
-            ''', (session['user_id'], nombre_cliente, precio, rango_inicio, rango_final, notas, completado))
+                """,
+                (session['user_id'], nombre_cliente, precio, rango_inicio, rango_final, notas, completado)
+            )
             conexion.commit()
             flash('¡Boosteo registrado exitosamente!', 'success')
             return redirect(url_for('mis_boosteos'))
@@ -261,13 +495,14 @@ def registrar_boosteo():
 
 @app.route('/editar/<int:boosteo_id>', methods=['GET', 'POST'])
 @login_required
+@bloquear_si_es_gero
 def editar_boosteo(boosteo_id):
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT * FROM boosteos WHERE id = ?", (boosteo_id,))
         boosteo = cursor.fetchone()
-        if not boosteo or (boosteo['usuario_id'] != session['user_id'] and not session.get('es_admin')):
+        if not boosteo or (boosteo['usuario_id'] != session['user_id'] and not es_admin_o_krefard()):
             flash('No tienes permiso para editar este registro', 'error')
             return redirect(url_for('mis_boosteos'))
         if request.method == 'POST':
@@ -276,12 +511,15 @@ def editar_boosteo(boosteo_id):
             rango_inicio = request.form.get('rango_inicio')
             rango_final = request.form.get('rango_final')
             notas = request.form.get('notas', '')
-            completado = 1 if request.form.get('completado') else 0
-            cursor.execute('''
-                UPDATE boosteos 
+            completado = 1 if request.form.get('completado') == '1' or request.form.get('completado') else 0
+            cursor.execute(
+                """
+                UPDATE boosteos
                 SET nombre_cliente=?, precio=?, rango_inicio=?, rango_final=?, notas=?, completado=?
                 WHERE id=?
-            ''', (nombre_cliente, precio, rango_inicio, rango_final, notas, completado, boosteo_id))
+                """,
+                (nombre_cliente, precio, rango_inicio, rango_final, notas, completado, boosteo_id)
+            )
             conexion.commit()
             flash('¡Registro actualizado!', 'success')
             return redirect(url_for('mis_boosteos'))
@@ -292,22 +530,23 @@ def editar_boosteo(boosteo_id):
 
 @app.route('/eliminar/<int:boosteo_id>', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def eliminar_boosteo(boosteo_id):
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT usuario_id FROM boosteos WHERE id = ?", (boosteo_id,))
         boosteo = cursor.fetchone()
-        
+
         if not boosteo:
             flash('El registro no existe', 'error')
-        elif session.get('es_admin') or boosteo['usuario_id'] == session['user_id']:
+        elif es_admin_o_krefard() or boosteo['usuario_id'] == session['user_id']:
             cursor.execute("DELETE FROM boosteos WHERE id = ?", (boosteo_id,))
             conexion.commit()
             flash('Registro eliminado correctamente', 'success')
         else:
             flash('No tienes permiso para eliminar este registro', 'error')
-            
+
         return redirect(request.referrer or url_for('mis_boosteos'))
     finally:
         cursor.close()
@@ -315,6 +554,7 @@ def eliminar_boosteo(boosteo_id):
 
 @app.route('/mis-boosteos')
 @login_required
+@bloquear_si_es_gero
 def mis_boosteos():
     conexion = crear_conexion()
     cursor = conexion.cursor()
@@ -329,15 +569,18 @@ def mis_boosteos():
 
 @app.route('/todos-boosteos')
 @login_required
+@bloquear_si_es_gero
 def todos_boosteos():
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
-        cursor.execute('''
-            SELECT b.*, u.nombre_completo as usuario 
-            FROM boosteos b JOIN usuarios u ON b.usuario_id = u.id 
+        cursor.execute(
+            """
+            SELECT b.*, u.nombre_completo as usuario
+            FROM boosteos b JOIN usuarios u ON b.usuario_id = u.id
             ORDER BY b.fecha_registro DESC
-        ''')
+            """
+        )
         boosteos = cursor.fetchall()
         total = sum(float(b['precio']) for b in boosteos)
         return render_template('todos_boosteos.html', boosteos=boosteos, total=total)
@@ -346,11 +589,12 @@ def todos_boosteos():
         conexion.close()
 
 # ============================================================================
-# SECCIÓN 1: CUENTAS RANKED READY
+# SECCIÓN 1: CUENTAS RANKED READY (GENERAL)
 # ============================================================================
 
 @app.route('/cuentas-ranked-ready', methods=['GET', 'POST'])
 @login_required
+@bloquear_si_es_gero
 def cuentas_ranked_ready():
     conexion = crear_conexion()
     if not conexion:
@@ -363,39 +607,47 @@ def cuentas_ranked_ready():
             password_cuenta = request.form.get('password_cuenta')
             precio = float(request.form.get('precio', 0.0) or 0.0)
             estado = request.form.get('estado', 'No Usada')
-            notas_ingresadas = request.form.get('notas', '').strip()
+            notas_ingresadas = (request.form.get('notas') or '').strip()
             usuario_actual = session.get('username', 'Anónimo')
             notas_finales = notas_ingresadas if notas_ingresadas else f"Subido por: {usuario_actual}"
 
-            cursor.execute('''
+            cursor.execute(
+                """
                 INSERT INTO cuentas_ranked (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
                 VALUES (?, ?, '', ?, ?, ?)
-            ''', (correo_cuenta, password_cuenta, precio, estado, notas_finales))
+                """,
+                (correo_cuenta, password_cuenta, precio, estado, notas_finales)
+            )
             conexion.commit()
             flash('Cuenta Ranked registrada correctamente', 'success')
             return redirect(url_for('cuentas_ranked_ready'))
 
+        filtro_usuario = (request.args.get('usuario') or '').strip()
+
         cursor.execute('SELECT * FROM cuentas_ranked ORDER BY fecha_creacion DESC')
-        cuentas = cursor.fetchall()
+        todas_cuentas = cursor.fetchall()
 
         cursor.execute('SELECT nombre_usuario FROM usuarios ORDER BY id ASC')
         usuarios_db = [row['nombre_usuario'] for row in cursor.fetchall()]
 
-        total_cuentas = len(cuentas)
-        total_vendidas = sum(1 for c in cuentas if c['estado'] == 'Vendida')
-        total_no_vendidas = sum(1 for c in cuentas if c['estado'] != 'Vendida')
+        total_cuentas = len(todas_cuentas)
+        total_vendidas = sum(1 for c in todas_cuentas if c['estado'] == 'Vendida')
+        total_no_vendidas = sum(1 for c in todas_cuentas if c['estado'] != 'Vendida')
+        total_precio_activo = sum(float(c['precio'] or 0.0) for c in todas_cuentas if c['estado'] != 'Vendida')
+        conteos_usuarios = calcular_conteos_por_usuario(todas_cuentas, 'notas', usuarios_db)
 
-        total_precio_activo = sum(
-            float(c['precio'] or 0.0)
-            for c in cuentas
-            if c['estado'] != 'Vendida'
-        )
-
-        conteos_usuarios = calcular_conteos_por_usuario(cuentas, 'notas', usuarios_db)
+        if filtro_usuario:
+            cuentas = [
+                c for c in todas_cuentas
+                if (extraer_usuario_de_nota(c['notas'], usuarios_db) or '').lower() == filtro_usuario.lower()
+            ]
+        else:
+            cuentas = todas_cuentas
 
         return render_template(
             'cuentas_ranked_ready.html',
             cuentas=cuentas,
+            filtro_usuario=filtro_usuario,
             total_precio_activo=total_precio_activo,
             total_cuentas=total_cuentas,
             total_vendidas=total_vendidas,
@@ -408,6 +660,7 @@ def cuentas_ranked_ready():
 
 @app.route('/cuentas-ranked-ready/estado/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def cambiar_estado_cuenta_ranked(id):
     nuevo_estado = request.form.get('estado')
     conexion = crear_conexion()
@@ -421,8 +674,51 @@ def cambiar_estado_cuenta_ranked(id):
         cursor.close()
         conexion.close()
 
+@app.route('/cuentas-ranked-ready/transferir/<int:id>', methods=['POST'])
+@login_required
+@bloquear_si_es_gero
+def transferir_cuenta_ranked(id):
+    destino = request.form.get('destino', 'gero')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM cuentas_ranked WHERE id = ?", (id,))
+        cuenta = cursor.fetchone()
+        if not cuenta:
+            flash('Cuenta no encontrada', 'error')
+            return redirect(url_for('cuentas_ranked_ready'))
+
+        if destino == 'gero':
+            cursor.execute(
+                """
+                INSERT INTO cuentas_ranked_gero (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (cuenta['usuario_cuenta'], cuenta['password_cuenta'], cuenta['nivel'], cuenta['precio'], cuenta['estado'], cuenta['notas'])
+            )
+            cursor.execute("DELETE FROM cuentas_ranked WHERE id = ?", (id,))
+            conexion.commit()
+            flash('Cuenta transferida a Cuentas Ranked Gero', 'success')
+            return redirect(url_for('cuentas_ranked_gero'))
+        else:
+            cursor.execute(
+                """
+                INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, 'En Venta', ?)
+                """,
+                (cuenta['usuario_cuenta'], cuenta['nivel'] or 'Ranked Ready', cuenta['precio'] or 0.0, cuenta['notas'] or '')
+            )
+            cursor.execute("DELETE FROM cuentas_ranked WHERE id = ?", (id,))
+            conexion.commit()
+            flash('Cuenta transferida a Cuentas para Vender', 'success')
+            return redirect(url_for('cuentas_vender'))
+    finally:
+        cursor.close()
+        conexion.close()
+
 @app.route('/cuentas-ranked-ready/eliminar/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def eliminar_cuenta_ranked(id):
     conexion = crear_conexion()
     cursor = conexion.cursor()
@@ -436,11 +732,12 @@ def eliminar_cuenta_ranked(id):
         conexion.close()
 
 # ============================================================================
-# SECCIÓN 2: CORREOS INBOX Y CONVERSIÓN RANKED (Individual y Masiva)
+# SECCIÓN 2: CORREOS INBOX Y CONVERSIÓN RANKED (GENERAL)
 # ============================================================================
 
 @app.route('/correos-inbox', methods=['GET', 'POST'])
 @login_required
+@bloquear_si_es_gero
 def correos_inbox():
     conexion = crear_conexion()
     if not conexion:
@@ -452,26 +749,29 @@ def correos_inbox():
             correo = request.form.get('correo')
             password_correo = request.form.get('password_correo')
             proveedor = request.form.get('proveedor', 'inbox.eu')
-            notas_usuario = request.form.get('notas', '').strip()
-            
+            notas_usuario = (request.form.get('notas') or '').strip()
             usuario_actual = session.get('username', 'Anónimo')
             notas_finales = notas_usuario if notas_usuario else f"Subido por: {usuario_actual}"
 
-            cursor.execute('''
+            cursor.execute(
+                """
                 INSERT INTO correos_inbox (correo, password_correo, proveedor, notas)
                 VALUES (?, ?, ?, ?)
-            ''', (correo, password_correo, proveedor, notas_finales))
+                """,
+                (correo, password_correo, proveedor, notas_finales)
+            )
             conexion.commit()
             flash('Correo registrado con éxito', 'success')
             return redirect(url_for('correos_inbox'))
 
+        filtro_usuario = (request.args.get('usuario') or '').strip()
+
         cursor.execute('SELECT * FROM correos_inbox ORDER BY fecha_registro DESC')
-        correos = cursor.fetchall()
+        todos_correos = cursor.fetchall()
 
         cursor.execute('SELECT nombre_usuario FROM usuarios ORDER BY id ASC')
         usuarios_db = [row['nombre_usuario'] for row in cursor.fetchall()]
 
-        # Consultar estados en cuentas_ranked para detectar correos vendidos
         cursor.execute('SELECT usuario_cuenta, estado FROM cuentas_ranked')
         estados_ranked = {}
         for row in cursor.fetchall():
@@ -481,20 +781,29 @@ def correos_inbox():
             elif clave not in estados_ranked:
                 estados_ranked[clave] = row['estado']
 
-        total_correos = len(correos)
+        total_correos = len(todos_correos)
         total_vendidas = 0
-        for item in correos:
+        for item in todos_correos:
             correo_key = (item['correo'] or '').strip().lower()
             nota_low = (item['notas'] or '').lower()
             if estados_ranked.get(correo_key) == 'Vendida' or 'vendida' in nota_low:
                 total_vendidas += 1
 
         total_no_vendidas = total_correos - total_vendidas
-        conteos_usuarios = calcular_conteos_por_usuario(correos, 'notas', usuarios_db)
+        conteos_usuarios = calcular_conteos_por_usuario(todos_correos, 'notas', usuarios_db)
+
+        if filtro_usuario:
+            correos = [
+                c for c in todos_correos
+                if (extraer_usuario_de_nota(c['notas'], usuarios_db) or '').lower() == filtro_usuario.lower()
+            ]
+        else:
+            correos = todos_correos
 
         return render_template(
             'correos_inbox.html',
             correos=correos,
+            filtro_usuario=filtro_usuario,
             total_correos=total_correos,
             total_vendidas=total_vendidas,
             total_no_vendidas=total_no_vendidas,
@@ -504,8 +813,51 @@ def correos_inbox():
         cursor.close()
         conexion.close()
 
+@app.route('/correos-inbox/transferir/<int:id>', methods=['POST'])
+@login_required
+@bloquear_si_es_gero
+def transferir_correo_inbox(id):
+    destino = request.form.get('destino', 'comprados')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM correos_inbox WHERE id = ?", (id,))
+        correo_obj = cursor.fetchone()
+        if not correo_obj:
+            flash('El correo no existe', 'error')
+            return redirect(url_for('correos_inbox'))
+
+        if destino == 'gero':
+            cursor.execute(
+                """
+                INSERT INTO correos_gero (correo, password_correo, proveedor, notas)
+                VALUES (?, ?, ?, ?)
+                """,
+                (correo_obj['correo'], correo_obj['password_correo'], correo_obj['proveedor'], correo_obj['notas'])
+            )
+            cursor.execute("DELETE FROM correos_inbox WHERE id = ?", (id,))
+            conexion.commit()
+            flash('Correo transferido a Correos Gero', 'success')
+            return redirect(url_for('correos_gero'))
+        else:
+            cursor.execute(
+                """
+                INSERT INTO correos_inbox_comprados (correo, password_correo, proveedor, notas)
+                VALUES (?, ?, ?, ?)
+                """,
+                (correo_obj['correo'], correo_obj['password_correo'], correo_obj['proveedor'], correo_obj['notas'])
+            )
+            cursor.execute("DELETE FROM correos_inbox WHERE id = ?", (id,))
+            conexion.commit()
+            flash('Correo transferido a Correos Inbox Comprados', 'success')
+            return redirect(url_for('correos_inbox'))
+    finally:
+        cursor.close()
+        conexion.close()
+
 @app.route('/correos-inbox/eliminar/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def eliminar_correo_inbox(id):
     conexion = crear_conexion()
     cursor = conexion.cursor()
@@ -520,20 +872,21 @@ def eliminar_correo_inbox(id):
 
 @app.route('/correos-inbox/a-ranked/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def convertir_correo_ranked(id):
     precio = float(request.form.get('precio_ranked', 0.0) or 0.0)
     usuario_actual = session.get('username', 'Anónimo')
-    
+
     conexion = crear_conexion()
     if not conexion:
         flash('Error al conectar con la base de datos', 'error')
         return redirect(url_for('correos_inbox'))
-    
+
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT * FROM correos_inbox WHERE id = ?", (id,))
         correo_obj = cursor.fetchone()
-        
+
         if correo_obj:
             nota_base = (correo_obj['notas'] or '').strip()
             if f"subido por: {usuario_actual.lower()}" in nota_base.lower():
@@ -542,11 +895,14 @@ def convertir_correo_ranked(id):
                 nota_final = f"{nota_base} (Subido por: {usuario_actual})"
             else:
                 nota_final = f"Subido por: {usuario_actual}"
-            
-            cursor.execute('''
+
+            cursor.execute(
+                """
                 INSERT INTO cuentas_ranked (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
                 VALUES (?, ?, '', ?, 'No Usada', ?)
-            ''', (correo_obj['correo'], correo_obj['password_correo'], precio, nota_final))
+                """,
+                (correo_obj['correo'], correo_obj['password_correo'], precio, nota_final)
+            )
             conexion.commit()
             flash('¡Cuenta enviada a Ranked Ready con éxito!', 'success')
         else:
@@ -556,11 +912,12 @@ def convertir_correo_ranked(id):
     finally:
         cursor.close()
         conexion.close()
-    
+
     return redirect(url_for('correos_inbox'))
 
 @app.route('/correos-inbox/convertir-masivo', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def convertir_masivo_ranked():
     ids_seleccionados = request.form.getlist('seleccionados')
     precio_general = float(request.form.get('precio_general', 0.0) or 0.0)
@@ -589,13 +946,16 @@ def convertir_masivo_ranked():
                     nota_final = f"{nota_base} (Subido por: {usuario_actual})"
                 else:
                     nota_final = f"Subido por: {usuario_actual}"
-                
-                cursor.execute('''
+
+                cursor.execute(
+                    """
                     INSERT INTO cuentas_ranked (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
                     VALUES (?, ?, '', ?, 'No Usada', ?)
-                ''', (correo_obj['correo'], correo_obj['password_correo'], precio_general, nota_final))
+                    """,
+                    (correo_obj['correo'], correo_obj['password_correo'], precio_general, nota_final)
+                )
                 contador += 1
-        
+
         conexion.commit()
         flash(f'¡{contador} cuentas enviadas a Ranked Ready con éxito por {usuario_actual}!', 'success')
     except Exception as e:
@@ -607,43 +967,329 @@ def convertir_masivo_ranked():
     return redirect(url_for('correos_inbox'))
 
 # ============================================================================
-# API PARA EL BOT (Correos Inbox)
+# SECCIONES NUEVAS: CORREOS GERO, CUENTAS RANKED GERO Y COMPRADOS
 # ============================================================================
 
-@app.route('/guardar-correo-api', methods=['POST'])
-def guardar_correo_api():
+@app.route('/correos-gero', methods=['GET', 'POST'])
+@login_required
+@permiso_gero_secciones_required
+def correos_gero():
     conexion = crear_conexion()
-    if not conexion:
-        return jsonify({"status": "error", "mensaje": "Error de conexión a la BD"}), 500
-    
     cursor = conexion.cursor()
     try:
-        correo = request.form.get('correo')
-        password_correo = request.form.get('password_correo')
-        proveedor = request.form.get('proveedor', 'inbox.eu')
-        notas = request.form.get('notas', 'Bot local')
+        if request.method == 'POST':
+            correo = request.form.get('correo')
+            password_correo = request.form.get('password_correo')
+            proveedor = request.form.get('proveedor', 'inbox.eu')
+            notas_usuario = (request.form.get('notas') or '').strip()
+            usuario_actual = session.get('username', 'gero')
+            notas_finales = notas_usuario if notas_usuario else f"Subido por: {usuario_actual}"
 
-        if not correo or not password_correo:
-            return jsonify({"status": "error", "mensaje": "Faltan datos obligatorios"}), 400
+            cursor.execute(
+                """
+                INSERT INTO correos_gero (correo, password_correo, proveedor, notas)
+                VALUES (?, ?, ?, ?)
+                """,
+                (correo, password_correo, proveedor, notas_finales)
+            )
+            conexion.commit()
+            flash('Correo Gero registrado con éxito', 'success')
+            return redirect(url_for('correos_gero'))
 
-        cursor.execute('''
-            INSERT INTO correos_inbox (correo, password_correo, proveedor, notas)
-            VALUES (?, ?, ?, ?)
-        ''', (correo, password_correo, proveedor, notas))
-        conexion.commit()
-        return jsonify({"status": "success", "mensaje": "Correo guardado con éxito"}), 200
-    except Exception as e:
-        return jsonify({"status": "error", "mensaje": str(e)}), 500
+        cursor.execute('SELECT * FROM correos_gero ORDER BY fecha_registro DESC')
+        correos = cursor.fetchall()
+
+        cursor.execute('SELECT usuario_cuenta, estado FROM cuentas_ranked_gero')
+        estados_ranked = {}
+        for row in cursor.fetchall():
+            clave = (row['usuario_cuenta'] or '').strip().lower()
+            if row['estado'] == 'Vendida':
+                estados_ranked[clave] = 'Vendida'
+            elif clave not in estados_ranked:
+                estados_ranked[clave] = row['estado']
+
+        total_correos = len(correos)
+        total_vendidas = sum(
+            1 for item in correos
+            if estados_ranked.get((item['correo'] or '').strip().lower()) == 'Vendida'
+            or 'vendida' in (item['notas'] or '').lower()
+        )
+        total_no_vendidas = total_correos - total_vendidas
+
+        return render_template(
+            'correos_gero.html',
+            correos=correos,
+            total_correos=total_correos,
+            total_vendidas=total_vendidas,
+            total_no_vendidas=total_no_vendidas
+        )
     finally:
         cursor.close()
         conexion.close()
 
+@app.route('/correos-gero/a-ranked/<int:id>', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def convertir_correo_gero_ranked(id):
+    precio = float(request.form.get('precio_ranked', 0.0) or 0.0)
+    usuario_actual = session.get('username', 'gero')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM correos_gero WHERE id = ?", (id,))
+        correo_obj = cursor.fetchone()
+        if correo_obj:
+            nota_base = (correo_obj['notas'] or '').strip()
+            nota_final = nota_base if nota_base else f"Subido por: {usuario_actual}"
+            cursor.execute(
+                """
+                INSERT INTO cuentas_ranked_gero (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
+                VALUES (?, ?, '', ?, 'No Usada', ?)
+                """,
+                (correo_obj['correo'], correo_obj['password_correo'], precio, nota_final)
+            )
+            conexion.commit()
+            flash('Cuenta enviada a Cuentas Ranked Gero', 'success')
+        else:
+            flash('El correo no existe', 'error')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_gero'))
+
+@app.route('/correos-gero/convertir-masivo', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def convertir_masivo_gero_ranked():
+    ids_seleccionados = request.form.getlist('seleccionados')
+    precio_general = float(request.form.get('precio_general', 0.0) or 0.0)
+    usuario_actual = session.get('username', 'gero')
+
+    if not ids_seleccionados:
+        flash('No seleccionaste ningún correo', 'error')
+        return redirect(url_for('correos_gero'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        contador = 0
+        for correo_id in ids_seleccionados:
+            cursor.execute("SELECT * FROM correos_gero WHERE id = ?", (correo_id,))
+            correo_obj = cursor.fetchone()
+            if correo_obj:
+                nota_base = (correo_obj['notas'] or '').strip()
+                nota_final = nota_base if nota_base else f"Subido por: {usuario_actual}"
+                cursor.execute(
+                    """
+                    INSERT INTO cuentas_ranked_gero (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
+                    VALUES (?, ?, '', ?, 'No Usada', ?)
+                    """,
+                    (correo_obj['correo'], correo_obj['password_correo'], precio_general, nota_final)
+                )
+                contador += 1
+        conexion.commit()
+        flash(f'{contador} cuentas enviadas a Cuentas Ranked Gero', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_gero'))
+
+@app.route('/correos-gero/transferir/<int:id>', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def transferir_correo_gero(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM correos_gero WHERE id = ?", (id,))
+        c = cursor.fetchone()
+        if c:
+            cursor.execute(
+                """
+                INSERT INTO correos_inbox (correo, password_correo, proveedor, notas)
+                VALUES (?, ?, ?, ?)
+                """,
+                (c['correo'], c['password_correo'], c['proveedor'], c['notas'])
+            )
+            cursor.execute("DELETE FROM correos_gero WHERE id = ?", (id,))
+            conexion.commit()
+            flash('Correo transferido a Correos Inbox general', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_gero'))
+
+@app.route('/correos-gero/eliminar/<int:id>', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def eliminar_correo_gero(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM correos_gero WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Correo eliminado de Correos Gero', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_gero'))
+
+@app.route('/cuentas-ranked-gero', methods=['GET', 'POST'])
+@login_required
+@permiso_gero_secciones_required
+def cuentas_ranked_gero():
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            correo_cuenta = request.form.get('correo_cuenta')
+            password_cuenta = request.form.get('password_cuenta')
+            precio = float(request.form.get('precio', 0.0) or 0.0)
+            estado = request.form.get('estado', 'No Usada')
+            notas_ingresadas = (request.form.get('notas') or '').strip()
+            usuario_actual = session.get('username', 'gero')
+            notas_finales = notas_ingresadas if notas_ingresadas else f"Subido por: {usuario_actual}"
+
+            cursor.execute(
+                """
+                INSERT INTO cuentas_ranked_gero (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
+                VALUES (?, ?, '', ?, ?, ?)
+                """,
+                (correo_cuenta, password_cuenta, precio, estado, notas_finales)
+            )
+            conexion.commit()
+            flash('Cuenta Ranked Gero registrada correctamente', 'success')
+            return redirect(url_for('cuentas_ranked_gero'))
+
+        cursor.execute('SELECT * FROM cuentas_ranked_gero ORDER BY fecha_creacion DESC')
+        cuentas = cursor.fetchall()
+
+        total_cuentas = len(cuentas)
+        total_vendidas = sum(1 for c in cuentas if c['estado'] == 'Vendida')
+        total_no_vendidas = sum(1 for c in cuentas if c['estado'] != 'Vendida')
+        total_precio_activo = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
+
+        return render_template(
+            'cuentas_ranked_gero.html',
+            cuentas=cuentas,
+            total_precio_activo=total_precio_activo,
+            total_cuentas=total_cuentas,
+            total_vendidas=total_vendidas,
+            total_no_vendidas=total_no_vendidas
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/cuentas-ranked-gero/estado/<int:id>', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def cambiar_estado_cuenta_ranked_gero(id):
+    nuevo_estado = request.form.get('estado')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("UPDATE cuentas_ranked_gero SET estado = ? WHERE id = ?", (nuevo_estado, id))
+        conexion.commit()
+        flash(f'Estado actualizado a: {nuevo_estado}', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_gero'))
+
+@app.route('/cuentas-ranked-gero/transferir/<int:id>', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def transferir_cuenta_ranked_gero(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM cuentas_ranked_gero WHERE id = ?", (id,))
+        c = cursor.fetchone()
+        if c:
+            cursor.execute(
+                """
+                INSERT INTO cuentas_venta_gero (titulo, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, 'En Venta', ?)
+                """,
+                (c['usuario_cuenta'], c['nivel'] or 'Ranked Gero', c['precio'] or 0.0, c['notas'] or '')
+            )
+            cursor.execute("DELETE FROM cuentas_ranked_gero WHERE id = ?", (id,))
+            conexion.commit()
+            flash('Cuenta transferida a Cuentas para Vender Gero', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_gero'))
+
+@app.route('/cuentas-ranked-gero/eliminar/<int:id>', methods=['POST'])
+@login_required
+@permiso_gero_secciones_required
+def eliminar_cuenta_ranked_gero(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM cuentas_ranked_gero WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Cuenta eliminada de Cuentas Ranked Gero', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_gero'))
+
+@app.route('/correos-inbox-comprados', methods=['GET', 'POST'])
+@login_required
+@permiso_inbox_comprados_required
+def correos_inbox_comprados():
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            correo = request.form.get('correo')
+            password_correo = request.form.get('password_correo')
+            proveedor = request.form.get('proveedor', 'inbox.eu')
+            notas = (request.form.get('notas') or '').strip() or f"Comprado por: {session.get('username')}"
+
+            cursor.execute(
+                """
+                INSERT INTO correos_inbox_comprados (correo, password_correo, proveedor, notas)
+                VALUES (?, ?, ?, ?)
+                """,
+                (correo, password_correo, proveedor, notas)
+            )
+            conexion.commit()
+            flash('Correo comprado registrado', 'success')
+            return redirect(url_for('correos_inbox_comprados'))
+
+        cursor.execute('SELECT * FROM correos_inbox_comprados ORDER BY fecha_registro DESC')
+        correos = cursor.fetchall()
+        return render_template('correos_inbox_comprados.html', correos=correos)
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/correos-inbox-comprados/eliminar/<int:id>', methods=['POST'])
+@login_required
+@permiso_inbox_comprados_required
+def eliminar_correo_comprado(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM correos_inbox_comprados WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Correo comprado eliminado', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_inbox_comprados'))
+
 # ============================================================================
-# SECCIÓN 3: CUENTAS PARA VENDER
+# SECCIÓN 3: CUENTAS PARA VENDER (GENERAL Y GERO)
 # ============================================================================
 
 @app.route('/cuentas-vender', methods=['GET', 'POST'])
 @login_required
+@bloquear_si_es_gero
 def cuentas_vender():
     conexion = crear_conexion()
     if not conexion:
@@ -651,30 +1297,89 @@ def cuentas_vender():
         return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
+        puede_crear = puede_agregar_cuentas_venta()
+
         if request.method == 'POST':
+            if not puede_crear:
+                flash('Solo milcao y pache pueden agregar cuentas en esta sección', 'error')
+                return redirect(url_for('cuentas_vender'))
+
             titulo = request.form.get('titulo')
             rango = request.form.get('rango')
             precio = float(request.form.get('precio', 0.0) or 0.0)
             estado = request.form.get('estado', 'En Venta')
             descripcion = request.form.get('descripcion', '')
 
-            cursor.execute('''
+            cursor.execute(
+                """
                 INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion)
                 VALUES (?, ?, ?, ?, ?)
-            ''', (titulo, rango, precio, estado, descripcion))
+                """,
+                (titulo, rango, precio, estado, descripcion)
+            )
             conexion.commit()
             flash('Cuenta publicada exitosamente', 'success')
             return redirect(url_for('cuentas_vender'))
 
         cursor.execute('SELECT * FROM cuentas_venta ORDER BY fecha_publicacion DESC')
         cuentas = cursor.fetchall()
-        return render_template('cuentas_vender.html', cuentas=cuentas)
+
+        total_cuentas_venta = sum(float(c['precio'] or 0.0) for c in cuentas)
+        mitad_cada_uno = total_cuentas_venta / 2.0
+
+        total_vendidas_bruto = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] == 'Vendida')
+        mitad_vendidas_cada_uno = total_vendidas_bruto / 2.0
+
+        return render_template(
+            'cuentas_vender.html',
+            cuentas=cuentas,
+            puede_crear=puede_crear,
+            total_cuentas_venta=total_cuentas_venta,
+            mitad_cada_uno=mitad_cada_uno,
+            total_vendidas_bruto=total_vendidas_bruto,
+            mitad_vendidas_cada_uno=mitad_vendidas_cada_uno,
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/cuentas-vender/transferir/<int:id>', methods=['POST'])
+@login_required
+@bloquear_si_es_gero
+def transferir_ganancia_cuenta_venta(id):
+    destino_usuario = (request.form.get('destino_usuario') or usuario_actual_nombre()).strip().lower()
+    if destino_usuario not in ('milcao', 'pache', 'krefard'):
+        destino_usuario = usuario_actual_nombre()
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM cuentas_venta WHERE id = ?", (id,))
+        cuenta = cursor.fetchone()
+        if not cuenta:
+            flash('Cuenta no encontrada', 'error')
+            return redirect(url_for('cuentas_vender'))
+
+        monto_mitad = float(cuenta['precio'] or 0.0) / 2.0
+        detalle_origen = f"Cuenta vendida: {cuenta['titulo']} ({cuenta['rango']}) - Total ${float(cuenta['precio'] or 0.0):.2f} / 2"
+
+        cursor.execute(
+            """
+            INSERT INTO transferencias_ganancias (usuario_destino, monto, origen, usuario_origen, detalle)
+            VALUES (?, ?, 'Cuentas para Vender', ?, ?)
+            """,
+            (destino_usuario, monto_mitad, session.get('username'), detalle_origen)
+        )
+        conexion.commit()
+        flash(f'Transferidos ${monto_mitad:.2f} (50%) al perfil de {destino_usuario} con registro de origen', 'success')
+        return redirect(url_for('cuentas_vender'))
     finally:
         cursor.close()
         conexion.close()
 
 @app.route('/cuentas-vender/estado/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def cambiar_estado_cuenta_venta(id):
     nuevo_estado = request.form.get('estado')
     conexion = crear_conexion()
@@ -690,6 +1395,7 @@ def cambiar_estado_cuenta_venta(id):
 
 @app.route('/cuentas-vender/eliminar/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_gero
 def eliminar_cuenta_venta(id):
     conexion = crear_conexion()
     cursor = conexion.cursor()
@@ -702,13 +1408,117 @@ def eliminar_cuenta_venta(id):
         cursor.close()
         conexion.close()
 
+@app.route('/cuentas-vender-gero', methods=['GET', 'POST'])
+@login_required
+def cuentas_vender_gero():
+    if usuario_actual_nombre() != 'gero':
+        flash('Esta sección es privada para gero', 'error')
+        return redirect(url_for('dashboard'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            titulo = request.form.get('titulo')
+            rango = request.form.get('rango')
+            precio = float(request.form.get('precio', 0.0) or 0.0)
+            estado = request.form.get('estado', 'En Venta')
+            descripcion = request.form.get('descripcion', '')
+
+            cursor.execute(
+                """
+                INSERT INTO cuentas_venta_gero (titulo, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (titulo, rango, precio, estado, descripcion)
+            )
+            conexion.commit()
+            flash('Cuenta publicada en Cuentas para Vender Gero', 'success')
+            return redirect(url_for('cuentas_vender_gero'))
+
+        cursor.execute('SELECT * FROM cuentas_venta_gero ORDER BY fecha_publicacion DESC')
+        cuentas = cursor.fetchall()
+        total_cuentas = sum(float(c['precio'] or 0.0) for c in cuentas)
+        return render_template('cuentas_vender_gero.html', cuentas=cuentas, total_cuentas=total_cuentas)
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/cuentas-vender-gero/estado/<int:id>', methods=['POST'])
+@login_required
+def cambiar_estado_cuenta_venta_gero(id):
+    if usuario_actual_nombre() != 'gero':
+        return redirect(url_for('dashboard'))
+    nuevo_estado = request.form.get('estado')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("UPDATE cuentas_venta_gero SET estado = ? WHERE id = ?", (nuevo_estado, id))
+        conexion.commit()
+        flash(f'Estado actualizado a: {nuevo_estado}', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_vender_gero'))
+
+@app.route('/cuentas-vender-gero/eliminar/<int:id>', methods=['POST'])
+@login_required
+def eliminar_cuenta_venta_gero(id):
+    if usuario_actual_nombre() != 'gero':
+        return redirect(url_for('dashboard'))
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM cuentas_venta_gero WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Cuenta eliminada', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_vender_gero'))
+
+# ============================================================================
+# API PARA EL BOT (Correos Inbox)
+# ============================================================================
+
+@app.route('/guardar-correo-api', methods=['POST'])
+def guardar_correo_api():
+    conexion = crear_conexion()
+    if not conexion:
+        return jsonify({"status": "error", "mensaje": "Error de conexión a la BD"}), 500
+
+    cursor = conexion.cursor()
+    try:
+        correo = request.form.get('correo')
+        password_correo = request.form.get('password_correo')
+        proveedor = request.form.get('proveedor', 'inbox.eu')
+        notas = request.form.get('notas', 'Bot local')
+
+        if not correo or not password_correo:
+            return jsonify({"status": "error", "mensaje": "Faltan datos obligatorios"}), 400
+
+        cursor.execute(
+            """
+            INSERT INTO correos_inbox (correo, password_correo, proveedor, notas)
+            VALUES (?, ?, ?, ?)
+            """,
+            (correo, password_correo, proveedor, notas)
+        )
+        conexion.commit()
+        return jsonify({"status": "success", "mensaje": "Correo guardado con éxito"}), 200
+    except Exception as e:
+        return jsonify({"status": "error", "mensaje": str(e)}), 500
+    finally:
+        cursor.close()
+        conexion.close()
+
 # ============================================================================
 # INICIALIZACIÓN AUTOMÁTICA AL ARRANCAR
 # ============================================================================
 
 def inicializar_base_datos():
     conexion = crear_conexion()
-    if not conexion: 
+    if not conexion:
         return
     cursor = conexion.cursor()
     try:
@@ -768,34 +1578,104 @@ def inicializar_base_datos():
                 fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS correos_gero (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                correo TEXT NOT NULL,
+                password_correo TEXT NOT NULL,
+                proveedor TEXT,
+                notas TEXT,
+                fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cuentas_ranked_gero (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_cuenta TEXT NOT NULL,
+                password_cuenta TEXT NOT NULL,
+                nivel TEXT,
+                precio REAL DEFAULT 0.0,
+                estado TEXT DEFAULT 'No Usada',
+                notas TEXT,
+                fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS correos_inbox_comprados (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                correo TEXT NOT NULL,
+                password_correo TEXT NOT NULL,
+                proveedor TEXT,
+                notas TEXT,
+                fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cuentas_venta_gero (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titulo TEXT NOT NULL,
+                rango TEXT NOT NULL,
+                precio REAL NOT NULL,
+                estado TEXT DEFAULT 'En Venta',
+                descripcion TEXT,
+                fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transferencias_ganancias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_destino TEXT NOT NULL,
+                monto REAL NOT NULL,
+                origen TEXT NOT NULL,
+                usuario_origen TEXT,
+                detalle TEXT,
+                fecha_transferencia TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS retiros_ganancias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_id INTEGER NOT NULL,
+                monto_total REAL NOT NULL,
+                descuento_boosteos REAL DEFAULT 0.0,
+                descuento_cuentas REAL DEFAULT 0.0,
+                fuentes TEXT NOT NULL,
+                fecha_retiro TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+            )
+        ''')
 
-        # Asegurar columna precio en cuentas_ranked si la BD ya existía
         cursor.execute("PRAGMA table_info(cuentas_ranked)")
         columnas = [col['name'] for col in cursor.fetchall()]
         if 'precio' not in columnas:
             cursor.execute("ALTER TABLE cuentas_ranked ADD COLUMN precio REAL DEFAULT 0.0")
 
-        # Lista de usuarios actualizados (krefard como admin, xhariz agregado)
         usuarios_lista = [
             {'u': 'krefard', 'p': 'krefard123', 'n': 'Administrador Krefard', 'a': 1},
             {'u': 'xhariz', 'p': 'xhariz123', 'n': 'Xhariz', 'a': 0},
             {'u': 'nico', 'p': 'nico123', 'n': 'nico', 'a': 0},
             {'u': 'milcao', 'p': 'milcao123', 'n': 'milcao', 'a': 0},
-            {'u': 'pache', 'p': 'pache123', 'n': 'pache', 'a': 0}
+            {'u': 'pache', 'p': 'pache123', 'n': 'pache', 'a': 0},
+            {'u': 'gero', 'p': 'gero123', 'n': 'gero', 'a': 0},
         ]
-        
+
         for user in usuarios_lista:
             cursor.execute("SELECT COUNT(*) FROM usuarios WHERE nombre_usuario = ?", (user['u'],))
             if cursor.fetchone()[0] == 0:
                 h = hashlib.sha256(user['p'].encode()).hexdigest()
-                cursor.execute("INSERT INTO usuarios (nombre_usuario, password_hash, nombre_completo, es_admin) VALUES (?, ?, ?, ?)", (user['u'], h, user['n'], user['a']))
-        
-        # Actualizar usuario antiguo 'admin' si existiera a 'krefard'
+                cursor.execute(
+                    "INSERT INTO usuarios (nombre_usuario, password_hash, nombre_completo, es_admin) VALUES (?, ?, ?, ?)",
+                    (user['u'], h, user['n'], user['a'])
+                )
+
         cursor.execute("SELECT COUNT(*) FROM usuarios WHERE nombre_usuario = 'admin'")
         if cursor.fetchone()[0] > 0:
             cursor.execute("SELECT COUNT(*) FROM usuarios WHERE nombre_usuario = 'krefard'")
             if cursor.fetchone()[0] == 0:
-                cursor.execute("UPDATE usuarios SET nombre_usuario = 'krefard', password_hash = ? WHERE nombre_usuario = 'admin'", (hashlib.sha256('krefard123'.encode()).hexdigest(),))
+                cursor.execute(
+                    "UPDATE usuarios SET nombre_usuario = 'krefard', password_hash = ? WHERE nombre_usuario = 'admin'",
+                    (hashlib.sha256('krefard123'.encode()).hexdigest(),)
+                )
 
         conexion.commit()
     except Exception as e:
@@ -804,7 +1684,6 @@ def inicializar_base_datos():
         cursor.close()
         conexion.close()
 
-# Ejecución al cargar módulo (imprescindible para WSGI / PythonAnywhere)
 inicializar_base_datos()
 
 if __name__ == '__main__':

@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+
+{% block title %}Historial y Retiros - Sistema de Boosteos{% endblock %}
+
+{% block content %}
+<div class="container py-4 text-white">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <h2><i class="fas fa-wallet"></i> Historial de Ganancias y Retiros</h2>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-warning text-dark fw-bold" data-bs-toggle="modal" data-bs-target="#modalRetirar">
+                <i class="fas fa-money-bill-wave"></i> Retirar
+            </button>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver al Dashboard</a>
+        </div>
+    </div>
+
+    <!-- Saldos disponibles -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card bg-dark text-white border-info h-100">
+                <div class="card-body">
+                    <small class="text-info d-block">Saldo Boosteos</small>
+                    <h3 class="fw-bold text-info mb-0">${{ "%.2f"|format(resumen.saldo_boosteos) }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-dark text-white border-primary h-100">
+                <div class="card-body">
+                    <small class="text-primary d-block">Saldo Cuentas Vendidas (50%)</small>
+                    <h3 class="fw-bold text-primary mb-0">${{ "%.2f"|format(resumen.saldo_cuentas_vendidas) }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-dark text-white border-success h-100">
+                <div class="card-body">
+                    <small class="text-success d-block">Total Ganado Disponible</small>
+                    <h3 class="fw-bold text-success mb-0">${{ "%.2f"|format(resumen.total_ganado) }}</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Botones de Filtro -->
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a href="{{ url_for('historial_ganancias', filtro='todos') }}" class="btn btn-sm {% if filtro == 'todos' %}btn-light fw-bold{% else %}btn-outline-light{% endif %}">
+            Todos
+        </a>
+        <a href="{{ url_for('historial_ganancias', filtro='boosteos') }}" class="btn btn-sm {% if filtro == 'boosteos' %}btn-info text-dark fw-bold{% else %}btn-outline-info{% endif %}">
+            Boosteos Completados
+        </a>
+        <a href="{{ url_for('historial_ganancias', filtro='cuentas_vendidas') }}" class="btn btn-sm {% if filtro == 'cuentas_vendidas' %}btn-primary fw-bold{% else %}btn-outline-primary{% endif %}">
+            Ganado de Cuentas Vendidas
+        </a>
+        <a href="{{ url_for('historial_ganancias', filtro='transferencias') }}" class="btn btn-sm {% if filtro == 'transferencias' %}btn-success fw-bold{% else %}btn-outline-success{% endif %}">
+            Transferencias Recibidas
+        </a>
+        <a href="{{ url_for('historial_ganancias', filtro='retiros') }}" class="btn btn-sm {% if filtro == 'retiros' %}btn-warning text-dark fw-bold{% else %}btn-outline-warning{% endif %}">
+            Retiros Realizados
+        </a>
+    </div>
+
+    {% if filtro in ('todos', 'boosteos') %}
+    <div class="card bg-dark text-white border-secondary mb-4">
+        <div class="card-body">
+            <h5 class="card-title text-info mb-3"><i class="fas fa-rocket"></i> Historial de Boosteos Completados</h5>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Cliente</th>
+                            <th>Rango</th>
+                            <th>Monto</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for b in boosteos if b.completado %}
+                        <tr>
+                            <td>#{{ b.id }}</td>
+                            <td><strong>{{ b.nombre_cliente }}</strong></td>
+                            <td>{{ b.rango_inicio }} → {{ b.rango_final }}</td>
+                            <td class="text-success fw-bold">${{ "%.2f"|format(b.precio|float) }}</td>
+                            <td class="text-muted"><small>{{ b.fecha_registro }}</small></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">Sin boosteos completados en el historial.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if filtro in ('todos', 'cuentas_vendidas') %}
+    <div class="card bg-dark text-white border-secondary mb-4">
+        <div class="card-body">
+            <h5 class="card-title text-primary mb-3"><i class="fas fa-tags"></i> Historial de Cuentas Vendidas (Parte 50%)</h5>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Título</th>
+                            <th>Rango</th>
+                            <th>Precio Total</th>
+                            <th>Tu Mitad (50%)</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in cuentas_vendidas %}
+                        <tr>
+                            <td><strong>{{ c.titulo }}</strong></td>
+                            <td>{{ c.rango }}</td>
+                            <td>${{ "%.2f"|format(c.precio|float) }}</td>
+                            <td class="text-success fw-bold">${{ "%.2f"|format((c.precio|float) / 2.0) }}</td>
+                            <td class="text-muted"><small>{{ c.fecha_publicacion }}</small></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">Sin cuentas marcadas como Vendida.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if filtro in ('todos', 'transferencias') %}
+    <div class="card bg-dark text-white border-secondary mb-4">
+        <div class="card-body">
+            <h5 class="card-title text-success mb-3"><i class="fas fa-exchange-alt"></i> Registro de Transferencias Recibidas</h5>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Origen</th>
+                            <th>Enviado por</th>
+                            <th>Detalle</th>
+                            <th>Monto</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in transferencias %}
+                        <tr>
+                            <td><span class="badge bg-success">{{ t.origen }}</span></td>
+                            <td>{{ t.usuario_origen or '-' }}</td>
+                            <td>{{ t.detalle or '-' }}</td>
+                            <td class="text-success fw-bold">+${{ "%.2f"|format(t.monto|float) }}</td>
+                            <td class="text-muted"><small>{{ t.fecha_transferencia }}</small></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">Sin transferencias registradas.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if filtro in ('todos', 'retiros') %}
+    <div class="card bg-dark text-white border-secondary mb-4">
+        <div class="card-body">
+            <h5 class="card-title text-warning mb-3"><i class="fas fa-minus-circle"></i> Historial de Retiros</h5>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Fuentes</th>
+                            <th>Descuento Boosteos</th>
+                            <th>Descuento Cuentas</th>
+                            <th>Total Retirado</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in retiros %}
+                        <tr>
+                            <td>{{ r.fuentes }}</td>
+                            <td class="text-danger">-${{ "%.2f"|format(r.descuento_boosteos|float) }}</td>
+                            <td class="text-danger">-${{ "%.2f"|format(r.descuento_cuentas|float) }}</td>
+                            <td class="text-warning fw-bold">-${{ "%.2f"|format(r.monto_total|float) }}</td>
+                            <td class="text-muted"><small>{{ r.fecha_retiro }}</small></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">Sin retiros realizados.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal Retirar -->
+<div class="modal fade" id="modalRetirar" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <form method="POST" action="{{ url_for('retirar_ganancias') }}">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title"><i class="fas fa-money-bill-wave text-warning"></i> Retirar Saldo</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Cantidad a retirar ($)</label>
+                        <input type="number" step="0.01" min="0.01" name="monto" class="form-control" placeholder="0.00" required>
+                    </div>
+                    <label class="form-label fw-bold d-block">¿De dónde descontar?</label>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="fuentes" value="boosteos" id="chkBoosteos" checked>
+                        <label class="form-check-label" for="chkBoosteos">
+                            Boosteos (Disponible: ${{ "%.2f"|format(resumen.saldo_boosteos) }})
+                        </label>
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="fuentes" value="cuentas_vendidas" id="chkCuentas">
+                        <label class="form-check-label" for="chkCuentas">
+                            Cuentas Vendidas (Disponible: ${{ "%.2f"|format(resumen.saldo_cuentas_vendidas) }})
+                        </label>
+                    </div>
+                    <small class="text-muted">Si marcas ambos, el monto retirado se descuenta repartido entre ambos saldos.</small>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold">Confirmar Retiro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
