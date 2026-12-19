@@ -9,9 +9,17 @@
             <h1 class="fw-bold mb-0"><i class="fas fa-shield-alt text-warning me-2"></i> Cuentas Ranked IC</h1>
             <small class="text-white-50">Inventario de cuentas Ranked vinculadas a Inbox Comprados</small>
         </div>
-        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light rounded-pill px-3">
-            <i class="fas fa-arrow-left me-1"></i> Dashboard
-        </a>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('correos_inbox_comprados') }}" class="btn btn-outline-success rounded-pill px-3">
+                <i class="fas fa-box-open me-1"></i> Inbox Comprados
+            </a>
+            <a href="{{ url_for('cuentas_vender_milcao') }}" class="btn btn-success rounded-pill px-3">
+                <i class="fas fa-tags me-1"></i> Ventas Milcao
+            </a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light rounded-pill px-3">
+                <i class="fas fa-arrow-left me-1"></i> Dashboard
+            </a>
+        </div>
     </div>
 
     <div class="row g-3 mb-4">
@@ -70,53 +78,133 @@
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 bg-white">
-        <div class="card-body p-4 table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Cuenta</th>
-                        <th>Contraseña</th>
-                        <th>Precio</th>
-                        <th>Estado</th>
-                        <th>Notas</th>
-                        <th class="text-end">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for c in cuentas %}
-                    <tr>
-                        <td>{{ c['id'] }}</td>
-                        <td class="fw-semibold">{{ c['usuario_cuenta'] }}</td>
-                        <td><code>{{ c['password_cuenta'] }}</code></td>
-                        <td>${{ "%.2f"|format(c['precio']|float) }}</td>
-                        <td>
-                            <form method="POST" action="{{ url_for('cambiar_estado_cuenta_ranked_ic', id=c['id']) }}" class="d-inline">
-                                <select name="estado" class="form-select form-select-sm" onchange="this.form.submit()">
+    <form id="formMasivoVentaMilcao" method="POST" action="{{ url_for('enviar_masivo_ic_a_venta_milcao') }}">
+        <div class="card border-0 shadow-sm rounded-4 bg-white mb-3">
+            <div class="card-body py-3 px-4 d-flex flex-wrap align-items-center gap-2">
+                <span class="small fw-bold text-dark"><i class="fas fa-tags text-success me-1"></i>Enviar seleccionadas a Cuentas para Vender (Milcao):</span>
+                <input type="text" name="rango_general" class="form-control form-control-sm" style="width: 170px;" placeholder="Rango (ej: GC1)" required>
+                <input type="text" name="precio_general" class="form-control form-control-sm" style="width: 120px;" placeholder="Precio (opcional)">
+                <button type="submit" class="btn btn-success btn-sm rounded-pill fw-semibold px-3">
+                    <i class="fas fa-paper-plane me-1"></i>Mover a Ventas Milcao
+                </button>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card-body p-4 table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 36px;">
+                                <input type="checkbox" id="checkTodosIC" class="form-check-input">
+                            </th>
+                            <th>ID</th>
+                            <th>Cuenta</th>
+                            <th>Contraseña</th>
+                            <th>Precio</th>
+                            <th>Estado</th>
+                            <th>Notas</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in cuentas %}
+                        <tr>
+                            <td>
+                                <input type="checkbox" name="seleccionados" value="{{ c['id'] }}" class="form-check-input chk-ic">
+                            </td>
+                            <td>{{ c['id'] }}</td>
+                            <td class="fw-semibold">{{ c['usuario_cuenta'] }}</td>
+                            <td><code>{{ c['password_cuenta'] }}</code></td>
+                            <td>${{ "%.2f"|format(c['precio']|float) }}</td>
+                            <td>
+                                <select class="form-select form-select-sm"
+                                        onchange="document.getElementById('estadoForm{{ c['id'] }}').querySelector('input[name=estado]').value=this.value; document.getElementById('estadoForm{{ c['id'] }}').submit();">
                                     <option value="No Usada" {% if c['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
                                     <option value="En Uso" {% if c['estado'] == 'En Uso' %}selected{% endif %}>En Uso</option>
                                     <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
                                 </select>
-                            </form>
-                        </td>
-                        <td>{{ c['notas'] or '-' }}</td>
-                        <td class="text-end">
-                            <form method="POST" action="{{ url_for('eliminar_cuenta_ranked_ic', id=c['id']) }}" class="d-inline" onsubmit="return confirm('¿Eliminar esta cuenta IC?');">
-                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill">
+                            </td>
+                            <td>{{ c['notas'] or '-' }}</td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-sm btn-success rounded-pill px-3"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalVentaMilcao{{ c['id'] }}">
+                                    <i class="fas fa-tags me-1"></i>A Vender
+                                </button>
+                                <button type="submit"
+                                        form="eliminarForm{{ c['id'] }}"
+                                        class="btn btn-sm btn-outline-danger rounded-pill"
+                                        onclick="return confirm('¿Eliminar esta cuenta IC?');">
                                     <i class="fas fa-trash"></i>
                                 </button>
-                            </form>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="7" class="text-center text-muted py-4">No hay cuentas Ranked IC registradas.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">No hay cuentas Ranked IC registradas.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </form>
+
+    {% for c in cuentas %}
+    <form id="estadoForm{{ c['id'] }}" method="POST" action="{{ url_for('cambiar_estado_cuenta_ranked_ic', id=c['id']) }}" class="d-none">
+        <input type="hidden" name="estado" value="{{ c['estado'] }}">
+    </form>
+    <form id="eliminarForm{{ c['id'] }}" method="POST" action="{{ url_for('eliminar_cuenta_ranked_ic', id=c['id']) }}" class="d-none"></form>
+
+    <div class="modal fade" id="modalVentaMilcao{{ c['id'] }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="POST" action="{{ url_for('enviar_cuenta_ic_a_venta_milcao', id=c['id']) }}">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="fas fa-tags text-success me-2"></i>Enviar a Cuentas para Vender (Milcao)</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted mb-3">Cuenta: <strong class="text-dark">{{ c['usuario_cuenta'] }}</strong></p>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Rango</label>
+                            <input type="text" name="rango" class="form-control" placeholder="Ej: GC1 / SSL" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Precio de venta</label>
+                            <input type="text" name="precio" class="form-control" value="{{ '%.2f'|format(c['precio']|float) }}" required>
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label small fw-semibold">Descripción / Notas extra</label>
+                            <input type="text" name="descripcion" class="form-control" placeholder="Opcional">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success btn-sm fw-semibold">Publicar en Ventas Milcao</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
+    {% endfor %}
 </div>
+
+<script>
+    document.getElementById('checkTodosIC')?.addEventListener('change', function () {
+        document.querySelectorAll('.chk-ic').forEach(chk => {
+            chk.checked = this.checked;
+        });
+    });
+
+    document.getElementById('formMasivoVentaMilcao')?.addEventListener('submit', function (e) {
+        const marcados = document.querySelectorAll('.chk-ic:checked').length;
+        if (marcados === 0) {
+            e.preventDefault();
+            alert('Selecciona al menos una cuenta Ranked IC.');
+        }
+    });
+</script>
 {% endblock %}

@@ -210,6 +210,13 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
         'total_ganado': total_ganado,
     }
 
+def _parse_precio(valor, defecto=0.0):
+    try:
+        parsed = float((valor or '').replace(',', '.').strip())
+        return parsed if parsed >= 0 else defecto
+    except ValueError:
+        return defecto
+
 # ============================================================================
 # DECORADORES
 # ============================================================================
@@ -774,7 +781,7 @@ def cuentas_ranked_ready():
         if request.method == 'POST':
             correo_cuenta = request.form.get('correo_cuenta')
             password_cuenta = request.form.get('password_cuenta')
-            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'No Usada')
             notas_ingresadas = (request.form.get('notas') or '').strip()
             usuario_actual = session.get('username', 'Anónimo')
@@ -834,7 +841,7 @@ def cuentas_ranked_ready():
 def editar_cuenta_ranked(id):
     correo_cuenta = request.form.get('correo_cuenta')
     password_cuenta = request.form.get('password_cuenta')
-    precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+    precio = _parse_precio(request.form.get('precio'), 0.0)
     estado = request.form.get('estado', 'No Usada')
     notas = (request.form.get('notas') or '').strip()
 
@@ -1121,7 +1128,7 @@ def eliminar_correo_inbox(id):
 @bloquear_si_es_gero
 @solo_correos_inbox_required
 def convertir_correo_ranked(id):
-    precio = float((request.form.get('precio_ranked') or '0.0').replace(',', '.'))
+    precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
     usuario_actual = session.get('username', 'Anónimo')
 
     conexion = crear_conexion()
@@ -1169,7 +1176,7 @@ def convertir_correo_ranked(id):
 @solo_correos_inbox_required
 def convertir_masivo_ranked():
     ids_seleccionados = request.form.getlist('seleccionados')
-    precio_general = float((request.form.get('precio_general') or '0.0').replace(',', '.'))
+    precio_general = _parse_precio(request.form.get('precio_general'), 0.0)
     usuario_actual = session.get('username', 'Anónimo')
 
     if not ids_seleccionados:
@@ -1280,7 +1287,7 @@ def correos_gero():
 @permiso_gero_secciones_required
 @solo_correos_inbox_required
 def convertir_correo_gero_ranked(id):
-    precio = float((request.form.get('precio_ranked') or '0.0').replace(',', '.'))
+    precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
     usuario_actual = session.get('username', 'gero')
     conexion = crear_conexion()
     cursor = conexion.cursor()
@@ -1308,7 +1315,7 @@ def convertir_correo_gero_ranked(id):
 @solo_correos_inbox_required
 def convertir_masivo_gero_ranked():
     ids_seleccionados = request.form.getlist('seleccionados')
-    precio_general = float((request.form.get('precio_general') or '0.0').replace(',', '.'))
+    precio_general = _parse_precio(request.form.get('precio_general'), 0.0)
     usuario_actual = session.get('username', 'gero')
 
     if not ids_seleccionados:
@@ -1365,7 +1372,7 @@ def cuentas_ranked_gero():
         if request.method == 'POST':
             correo_cuenta = request.form.get('correo_cuenta')
             password_cuenta = request.form.get('password_cuenta')
-            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'No Usada')
             notas_ingresadas = (request.form.get('notas') or '').strip()
             usuario_actual = session.get('username', 'gero')
@@ -1406,7 +1413,7 @@ def cuentas_ranked_gero():
 def editar_cuenta_ranked_gero(id):
     correo_cuenta = (request.form.get('correo_cuenta') or '').strip()
     password_cuenta = (request.form.get('password_cuenta') or '').strip()
-    precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+    precio = _parse_precio(request.form.get('precio'), 0.0)
     estado = request.form.get('estado', 'No Usada')
     notas = (request.form.get('notas') or '').strip()
 
@@ -1549,6 +1556,96 @@ def correos_inbox_comprados():
         cursor.close()
         conexion.close()
 
+@app.route('/correos-inbox-comprados/a-ranked-ic/<int:id>', methods=['POST'])
+@login_required
+@permiso_inbox_comprados_required
+@solo_correos_inbox_required
+def enviar_correo_comprado_ranked_ic(id):
+    precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
+    nota_extra = (request.form.get('notas') or '').strip()
+    usuario_actual = session.get('username', 'milcao')
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM correos_inbox_comprados WHERE id = ?", (id,))
+        correo_obj = cursor.fetchone()
+        if not correo_obj:
+            flash('El correo comprado no existe', 'error')
+            return redirect(url_for('correos_inbox_comprados'))
+
+        partes_nota = [f"Origen: Inbox Comprados ({correo_obj['proveedor'] or 'inbox.eu'})"]
+        if correo_obj['notas']:
+            partes_nota.append(correo_obj['notas'].strip())
+        if nota_extra:
+            partes_nota.append(nota_extra)
+        partes_nota.append(f"Movido por: {usuario_actual}")
+        notas_finales = " | ".join(partes_nota)
+
+        cursor.execute(
+            """
+            INSERT INTO cuentas_ranked_ic (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
+            VALUES (?, ?, '', ?, 'No Usada', ?)
+            """,
+            (correo_obj['correo'], correo_obj['password_correo'], precio, notas_finales)
+        )
+        cursor.execute("DELETE FROM correos_inbox_comprados WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Correo comprado enviado a Cuentas Ranked IC', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_inbox_comprados'))
+
+@app.route('/correos-inbox-comprados/enviar-masivo-ranked-ic', methods=['POST'])
+@login_required
+@permiso_inbox_comprados_required
+@solo_correos_inbox_required
+def enviar_masivo_comprados_ranked_ic():
+    ids_seleccionados = request.form.getlist('seleccionados')
+    precio_general = _parse_precio(request.form.get('precio_general'), 0.0)
+    nota_extra = (request.form.get('notas_extra') or '').strip()
+    usuario_actual = session.get('username', 'milcao')
+
+    if not ids_seleccionados:
+        flash('No seleccionaste ningún correo comprado', 'error')
+        return redirect(url_for('correos_inbox_comprados'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        contador = 0
+        for correo_id in ids_seleccionados:
+            cursor.execute("SELECT * FROM correos_inbox_comprados WHERE id = ?", (correo_id,))
+            correo_obj = cursor.fetchone()
+            if not correo_obj:
+                continue
+
+            partes_nota = [f"Origen: Inbox Comprados ({correo_obj['proveedor'] or 'inbox.eu'})"]
+            if correo_obj['notas']:
+                partes_nota.append(correo_obj['notas'].strip())
+            if nota_extra:
+                partes_nota.append(nota_extra)
+            partes_nota.append(f"Movido por: {usuario_actual}")
+            notas_finales = " | ".join(partes_nota)
+
+            cursor.execute(
+                """
+                INSERT INTO cuentas_ranked_ic (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
+                VALUES (?, ?, '', ?, 'No Usada', ?)
+                """,
+                (correo_obj['correo'], correo_obj['password_correo'], precio_general, notas_finales)
+            )
+            cursor.execute("DELETE FROM correos_inbox_comprados WHERE id = ?", (correo_id,))
+            contador += 1
+
+        conexion.commit()
+        flash(f'{contador} correo(s) comprado(s) enviado(s) a Cuentas Ranked IC', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_inbox_comprados'))
+
 @app.route('/correos-inbox-comprados/eliminar/<int:id>', methods=['POST'])
 @login_required
 @permiso_inbox_comprados_required
@@ -1576,7 +1673,7 @@ def cuentas_ranked_ic():
         if request.method == 'POST':
             correo_cuenta = (request.form.get('correo_cuenta') or '').strip()
             password_cuenta = (request.form.get('password_cuenta') or '').strip()
-            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'No Usada')
             notas = (request.form.get('notas') or '').strip() or f"Subido por: {session.get('username')}"
 
@@ -1602,6 +1699,114 @@ def cuentas_ranked_ic():
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/cuentas-ranked-ic/a-venta-milcao/<int:id>', methods=['POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def enviar_cuenta_ic_a_venta_milcao(id):
+    rango = (request.form.get('rango') or '').strip()
+    descripcion_extra = (request.form.get('descripcion') or '').strip()
+
+    if not rango:
+        flash('Debes indicar el rango para publicar en Ventas Milcao', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM cuentas_ranked_ic WHERE id = ?", (id,))
+        cuenta = cursor.fetchone()
+        if not cuenta:
+            flash('La cuenta Ranked IC no existe', 'error')
+            return redirect(url_for('cuentas_ranked_ic'))
+
+        precio_form = request.form.get('precio')
+        precio = _parse_precio(precio_form, float(cuenta['precio'] or 0.0))
+
+        partes = [
+            f"Cuenta: {cuenta['usuario_cuenta']}",
+            f"Pass: {cuenta['password_cuenta']}",
+            "Origen: Ranked IC",
+        ]
+        if cuenta['notas']:
+            partes.append(cuenta['notas'].strip())
+        if descripcion_extra:
+            partes.append(descripcion_extra)
+        descripcion = " | ".join(partes)
+
+        cursor.execute(
+            """
+            INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
+            VALUES (?, ?, ?, 'En Venta', ?)
+            """,
+            (cuenta['usuario_cuenta'], rango, precio, descripcion)
+        )
+        cursor.execute("DELETE FROM cuentas_ranked_ic WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Cuenta Ranked IC enviada a Cuentas para Vender (Milcao)', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_ic'))
+
+@app.route('/cuentas-ranked-ic/enviar-masivo-venta-milcao', methods=['POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def enviar_masivo_ic_a_venta_milcao():
+    ids_seleccionados = request.form.getlist('seleccionados')
+    rango_general = (request.form.get('rango_general') or '').strip()
+    precio_general_raw = (request.form.get('precio_general') or '').strip()
+
+    if not ids_seleccionados:
+        flash('No seleccionaste ninguna cuenta Ranked IC', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
+
+    if not rango_general:
+        flash('Debes indicar el rango para enviar a Ventas Milcao', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        contador = 0
+        for cuenta_id in ids_seleccionados:
+            cursor.execute("SELECT * FROM cuentas_ranked_ic WHERE id = ?", (cuenta_id,))
+            cuenta = cursor.fetchone()
+            if not cuenta:
+                continue
+
+            if precio_general_raw:
+                precio = _parse_precio(precio_general_raw, float(cuenta['precio'] or 0.0))
+            else:
+                precio = float(cuenta['precio'] or 0.0)
+
+            partes = [
+                f"Cuenta: {cuenta['usuario_cuenta']}",
+                f"Pass: {cuenta['password_cuenta']}",
+                "Origen: Ranked IC",
+            ]
+            if cuenta['notas']:
+                partes.append(cuenta['notas'].strip())
+            descripcion = " | ".join(partes)
+
+            cursor.execute(
+                """
+                INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, 'En Venta', ?)
+                """,
+                (cuenta['usuario_cuenta'], rango_general, precio, descripcion)
+            )
+            cursor.execute("DELETE FROM cuentas_ranked_ic WHERE id = ?", (cuenta_id,))
+            contador += 1
+
+        conexion.commit()
+        flash(f'{contador} cuenta(s) Ranked IC enviada(s) a Cuentas para Vender (Milcao)', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_ic'))
 
 @app.route('/cuentas-ranked-ic/estado/<int:id>', methods=['POST'])
 @login_required
@@ -1647,7 +1852,7 @@ def cuentas_vender_milcao():
         if request.method == 'POST':
             titulo = (request.form.get('titulo') or '').strip()
             rango = (request.form.get('rango') or '').strip()
-            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'En Venta')
             descripcion = (request.form.get('descripcion') or '').strip()
 
@@ -1731,7 +1936,7 @@ def cuentas_vender():
 
             titulo = request.form.get('titulo')
             rango = request.form.get('rango')
-            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'En Venta')
             descripcion = request.form.get('descripcion', '')
 
@@ -1878,7 +2083,7 @@ def cuentas_vender_gero():
         if request.method == 'POST':
             titulo = request.form.get('titulo')
             rango = request.form.get('rango')
-            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'En Venta')
             descripcion = request.form.get('descripcion', '')
 
