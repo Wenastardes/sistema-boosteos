@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}Gestionar Secciones - Admin{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 text-white flex-wrap gap-2">
+        <div>
+            <h1 class="fw-bold mb-0"><i class="fas fa-layer-group me-2"></i> Secciones Personalizadas</h1>
+            <small class="text-white-50">Crea tus propios bloques y decide si también los ve Milcao o Gero</small>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light rounded-pill px-3">
+            <i class="fas fa-arrow-left me-1"></i> Volver al Dashboard
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3">Crear Nueva Sección</h5>
+            <form method="POST" class="row g-3">
+                <input type="hidden" name="accion" value="crear_seccion">
+                <div class="col-md-4">
+                    <input type="text" name="titulo" class="form-control" placeholder="Nombre (ej: Stock VIP)" required>
+                </div>
+                <div class="col-md-4">
+                    <input type="text" name="descripcion" class="form-control" placeholder="Descripción corta">
+                </div>
+                <div class="col-md-2">
+                    <select name="color" class="form-select">
+                        <option value="primary">Azul</option>
+                        <option value="success">Verde</option>
+                        <option value="warning">Amarillo</option>
+                        <option value="danger">Rojo</option>
+                        <option value="info">Celeste</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <input type="number" name="orden" class="form-control" value="0" placeholder="Orden">
+                </div>
+                <div class="col-12 d-flex gap-4 flex-wrap align-items-center">
+                    <label class="form-check-label">
+                        <input type="checkbox" name="visible_milcao" class="form-check-input me-1"> Visible para Milcao
+                    </label>
+                    <label class="form-check-label">
+                        <input type="checkbox" name="visible_gero" class="form-check-input me-1"> Visible para Gero
+                    </label>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 ms-auto">
+                        <i class="fas fa-plus me-1"></i> Crear Sección
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        {% for s in secciones %}
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <h5 class="fw-bold text-{{ s.color }} mb-0">{{ s.titulo }}</h5>
+                            <small class="text-muted">{{ s.descripcion }}</small>
+                            <div class="mt-1">
+                                <span class="badge bg-light text-dark">Orden: {{ s.orden }}</span>
+                                {% if s.visible_milcao %}<span class="badge bg-success">Milcao</span>{% endif %}
+                                {% if s.visible_gero %}<span class="badge bg-danger">Gero</span>{% endif %}
+                            </div>
+                        </div>
+                        <form method="POST" onsubmit="return confirm('¿Eliminar esta sección y sus accesos?');">
+                            <input type="hidden" name="accion" value="eliminar_seccion">
+                            <input type="hidden" name="seccion_id" value="{{ s.id }}">
+                            <button class="btn btn-sm btn-outline-danger rounded-pill"><i class="fas fa-trash"></i></button>
+                        </form>
+                    </div>
+
+                    <ul class="list-group list-group-flush mb-3">
+                        {% for item in s.items %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="{{ item['icono'] }} me-1"></i> {{ item['titulo'] }}
+                                <code class="small ms-2">{{ item['url_destino'] }}</code>
+                            </div>
+                            <form method="POST" class="d-inline">
+                                <input type="hidden" name="accion" value="eliminar_item">
+                                <input type="hidden" name="item_id" value="{{ item['id'] }}">
+                                <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Quitar acceso">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </form>
+                        </li>
+                        {% else %}
+                        <li class="list-group-item px-0 text-muted small">Sin accesos añadidos aún.</li>
+                        {% endfor %}
+                    </ul>
+
+                    <form method="POST" class="row g-2">
+                        <input type="hidden" name="accion" value="agregar_link">
+                        <input type="hidden" name="seccion_id" value="{{ s.id }}">
+                        <div class="col-md-5">
+                            <input type="text" name="item_titulo" class="form-control form-control-sm" placeholder="Etiqueta botón" required>
+                        </div>
+                        <div class="col-md-5">
+                            <select name="url_destino" class="form-select form-select-sm">
+                                {% for label, ruta in rutas_disponibles %}
+                                <option value="{{ ruta }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-sm btn-success w-100 rounded-pill">+</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="col-12">
+            <div class="alert alert-light rounded-4">Todavía no has creado ninguna sección personalizada.</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

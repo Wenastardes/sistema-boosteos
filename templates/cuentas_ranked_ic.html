@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Cuentas Ranked IC - Sistema de Boosteos{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 text-white">
+        <div>
+            <h1 class="fw-bold mb-0"><i class="fas fa-shield-alt text-warning me-2"></i> Cuentas Ranked IC</h1>
+            <small class="text-white-50">Inventario de cuentas Ranked vinculadas a Inbox Comprados</small>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light rounded-pill px-3">
+            <i class="fas fa-arrow-left me-1"></i> Dashboard
+        </a>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm rounded-4 bg-white">
+                <div class="card-body">
+                    <small class="text-muted fw-semibold">Stock Activo (No Vendidas)</small>
+                    <h3 class="fw-bold text-success mb-0">${{ "%.2f"|format(total_precio_activo|float) }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm rounded-4 bg-white">
+                <div class="card-body">
+                    <small class="text-muted fw-semibold">Total Cuentas IC</small>
+                    <h3 class="fw-bold text-dark mb-0">{{ cuentas|length }}</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3">Agregar Cuenta Ranked IC</h5>
+            <form method="POST" class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Correo / Usuario</label>
+                    <input type="text" name="correo_cuenta" class="form-control" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Contraseña</label>
+                    <input type="text" name="password_cuenta" class="form-control" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Precio</label>
+                    <input type="text" name="precio" class="form-control" value="0.00" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Estado</label>
+                    <select name="estado" class="form-select">
+                        <option value="No Usada">No Usada</option>
+                        <option value="En Uso">En Uso</option>
+                        <option value="Vendida">Vendida</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Notas</label>
+                    <input type="text" name="notas" class="form-control" placeholder="Opcional">
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-warning text-dark fw-semibold rounded-pill px-4">
+                        <i class="fas fa-plus me-1"></i> Guardar Cuenta IC
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 bg-white">
+        <div class="card-body p-4 table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Cuenta</th>
+                        <th>Contraseña</th>
+                        <th>Precio</th>
+                        <th>Estado</th>
+                        <th>Notas</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in cuentas %}
+                    <tr>
+                        <td>{{ c['id'] }}</td>
+                        <td class="fw-semibold">{{ c['usuario_cuenta'] }}</td>
+                        <td><code>{{ c['password_cuenta'] }}</code></td>
+                        <td>${{ "%.2f"|format(c['precio']|float) }}</td>
+                        <td>
+                            <form method="POST" action="{{ url_for('cambiar_estado_cuenta_ranked_ic', id=c['id']) }}" class="d-inline">
+                                <select name="estado" class="form-select form-select-sm" onchange="this.form.submit()">
+                                    <option value="No Usada" {% if c['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
+                                    <option value="En Uso" {% if c['estado'] == 'En Uso' %}selected{% endif %}>En Uso</option>
+                                    <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
+                                </select>
+                            </form>
+                        </td>
+                        <td>{{ c['notas'] or '-' }}</td>
+                        <td class="text-end">
+                            <form method="POST" action="{{ url_for('eliminar_cuenta_ranked_ic', id=c['id']) }}" class="d-inline" onsubmit="return confirm('¿Eliminar esta cuenta IC?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">No hay cuentas Ranked IC registradas.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

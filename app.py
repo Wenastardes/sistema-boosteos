@@ -66,6 +66,9 @@ def puede_ver_secciones_gero():
 def puede_ver_inbox_comprados():
     return usuario_actual_nombre() in ('milcao', 'krefard', 'admin')
 
+def puede_ver_seccion_ic():
+    return usuario_actual_nombre() in ('milcao', 'krefard', 'admin')
+
 def puede_agregar_cuentas_venta():
     return usuario_actual_nombre() in ('milcao', 'pache', 'krefard', 'admin')
 
@@ -115,6 +118,36 @@ def calcular_conteos_por_usuario(filas, campo_nota, usuarios_conocidos):
         resultado.append((u, cnt))
     return resultado
 
+def cargar_secciones_custom(cursor, username):
+    """Carga las secciones personalizadas creadas desde el panel admin."""
+    cursor.execute("SELECT * FROM secciones_custom ORDER BY orden ASC, id ASC")
+    secciones_rows = cursor.fetchall()
+    resultado = []
+    for s in secciones_rows:
+        if username not in ('krefard', 'admin'):
+            if username == 'milcao' and not s['visible_milcao']:
+                continue
+            if username == 'gero' and not s['visible_gero']:
+                continue
+            if username not in ('milcao', 'gero'):
+                continue
+        cursor.execute(
+            "SELECT * FROM secciones_custom_items WHERE seccion_id = ? ORDER BY id ASC",
+            (s['id'],)
+        )
+        items = cursor.fetchall()
+        resultado.append({
+            'id': s['id'],
+            'titulo': s['titulo'],
+            'descripcion': s['descripcion'] or '',
+            'color': s['color'] or 'primary',
+            'orden': s['orden'] or 0,
+            'visible_milcao': bool(s['visible_milcao']),
+            'visible_gero': bool(s['visible_gero']),
+            'items': items,
+        })
+    return resultado
+
 def calcular_resumen_ganancias(cursor, usuario_id, username):
     cursor.execute(
         "SELECT COALESCE(SUM(precio), 0) as total FROM boosteos WHERE usuario_id = ?",
@@ -132,8 +165,13 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
     )
     transferencias_recibidas = float(cursor.fetchone()['total'] or 0.0)
 
+    ventas_milcao_100 = 0.0
+    if username == 'milcao':
+        cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_venta_milcao WHERE estado = 'Vendida'")
+        ventas_milcao_100 = float(cursor.fetchone()['total'] or 0.0)
+
     if username in ('milcao', 'pache'):
-        cuentas_vendidas_bruto = mitad_ventas_global + transferencias_recibidas
+        cuentas_vendidas_bruto = mitad_ventas_global + transferencias_recibidas + ventas_milcao_100
     else:
         cuentas_vendidas_bruto = transferencias_recibidas
 
@@ -162,6 +200,7 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
         'cuentas_vendidas_bruto': cuentas_vendidas_bruto,
         'ventas_bruto_global': ventas_bruto_global,
         'mitad_ventas_global': mitad_ventas_global,
+        'ventas_milcao_100': ventas_milcao_100,
         'transferencias_recibidas': transferencias_recibidas,
         'retirado_boosteos': retirado_boosteos,
         'retirado_cuentas': retirado_cuentas,
@@ -216,6 +255,15 @@ def permiso_inbox_comprados_required(f):
     def decorated_function(*args, **kwargs):
         if not puede_ver_inbox_comprados():
             flash('Solo milcao y el administrador pueden ver esta sección', 'error')
+            return redirect(url_for('dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def permiso_ic_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not puede_ver_seccion_ic():
+            flash('No tienes permiso para acceder a esta sección', 'error')
             return redirect(url_for('dashboard'))
         return f(*args, **kwargs)
     return decorated_function
@@ -285,7 +333,7 @@ def cambiar_contrasena():
     return render_template('cambiar_contrasena.html')
 
 # ============================================================================
-# RUTAS PRINCIPALES Y GANANCIAS / RETIROS
+# RUTAS PRINCIPALES, DASHBOARD Y SECCIONES PERSONALIZADAS
 # ============================================================================
 
 @app.route('/dashboard')
@@ -301,23 +349,126 @@ def dashboard():
     try:
         username = usuario_actual_nombre()
         es_gero = (username == 'gero')
+        es_milcao = (username == 'milcao')
+        es_admin_vista = es_admin_o_krefard()
 
         cursor.execute("SELECT COUNT(*) as total FROM boosteos WHERE usuario_id = ?", (session['user_id'],))
         mis_stats = cursor.fetchone()
         mis_boosteos_count = mis_stats['total'] if mis_stats else 0
 
         resumen = calcular_resumen_ganancias(cursor, session['user_id'], username)
+        secciones_custom = cargar_secciones_custom(cursor, username)
 
         return render_template(
             'dashboard.html',
             es_gero=es_gero,
+            es_milcao=es_milcao,
+            es_admin_vista=es_admin_vista,
+            secciones_custom=secciones_custom,
             puede_ver_gero=puede_ver_secciones_gero(),
             puede_ver_comprados=puede_ver_inbox_comprados(),
+            puede_ver_ic=puede_ver_seccion_ic(),
             mis_boosteos_count=mis_boosteos_count,
             ganancia_boosteos=resumen['saldo_boosteos'],
             ganancia_cuentas_vendidas=resumen['saldo_cuentas_vendidas'],
             total_ganado=resumen['total_ganado'],
         )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/admin/secciones', methods=['GET', 'POST'])
+@login_required
+@solo_correos_inbox_required
+def admin_secciones():
+    if not es_admin_o_krefard():
+        flash('Solo el administrador puede gestionar secciones personalizadas', 'error')
+        return redirect(url_for('dashboard'))
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            accion = (request.form.get('accion') or 'crear_seccion').strip()
+
+            if accion == 'crear_seccion':
+                titulo = (request.form.get('titulo') or '').strip()
+                descripcion = (request.form.get('descripcion') or '').strip()
+                color = (request.form.get('color') or 'primary').strip()
+                try:
+                    orden = int(request.form.get('orden') or 0)
+                except ValueError:
+                    orden = 0
+                visible_milcao = 1 if request.form.get('visible_milcao') else 0
+                visible_gero = 1 if request.form.get('visible_gero') else 0
+
+                if not titulo:
+                    flash('El título de la sección es obligatorio', 'error')
+                    return redirect(url_for('admin_secciones'))
+
+                cursor.execute(
+                    """
+                    INSERT INTO secciones_custom
+                    (titulo, descripcion, color, orden, visible_milcao, visible_gero, creado_por)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (titulo, descripcion, color, orden, visible_milcao, visible_gero, session.get('username'))
+                )
+                conexion.commit()
+                flash('Sección creada correctamente', 'success')
+
+            elif accion == 'agregar_link':
+                seccion_id = int(request.form.get('seccion_id'))
+                titulo = (request.form.get('item_titulo') or '').strip()
+                url_destino = (request.form.get('url_destino') or '').strip()
+                icono = (request.form.get('icono') or 'fas fa-link').strip()
+
+                if not url_destino.startswith('/'):
+                    flash('La URL interna debe empezar con "/" (ej: /cuentas-ranked-ic)', 'error')
+                    return redirect(url_for('admin_secciones'))
+
+                cursor.execute(
+                    """
+                    INSERT INTO secciones_custom_items (seccion_id, titulo, url_destino, icono)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (seccion_id, titulo, url_destino, icono)
+                )
+                conexion.commit()
+                flash('Acceso agregado a la sección', 'success')
+
+            elif accion == 'eliminar_item':
+                item_id = int(request.form.get('item_id'))
+                cursor.execute("DELETE FROM secciones_custom_items WHERE id = ?", (item_id,))
+                conexion.commit()
+                flash('Acceso eliminado de la sección', 'success')
+
+            elif accion == 'eliminar_seccion':
+                seccion_id = int(request.form.get('seccion_id'))
+                cursor.execute("DELETE FROM secciones_custom_items WHERE seccion_id = ?", (seccion_id,))
+                cursor.execute("DELETE FROM secciones_custom WHERE id = ?", (seccion_id,))
+                conexion.commit()
+                flash('Sección eliminada', 'success')
+
+            return redirect(url_for('admin_secciones'))
+
+        secciones = cargar_secciones_custom(cursor, 'krefard')
+        rutas_disponibles = [
+            ('Dashboard', '/dashboard'),
+            ('Registrar Boosteo', '/registrar'),
+            ('Mis Boosteos', '/mis-boosteos'),
+            ('Todos los Boosteos', '/todos-boosteos'),
+            ('Cuentas Ranked Ready', '/cuentas-ranked-ready'),
+            ('Correos Inbox', '/correos-inbox'),
+            ('Cuentas para Vender', '/cuentas-vender'),
+            ('Correos Gero', '/correos-gero'),
+            ('Cuentas Ranked Gero', '/cuentas-ranked-gero'),
+            ('Correos Inbox Comprados', '/correos-inbox-comprados'),
+            ('Cuentas Ranked IC', '/cuentas-ranked-ic'),
+            ('Cuentas para Vender (Milcao)', '/cuentas-vender-milcao'),
+            ('Historial y Retiros', '/historial-ganancias'),
+        ]
+        return render_template('admin_secciones.html', secciones=secciones, rutas_disponibles=rutas_disponibles)
     finally:
         cursor.close()
         conexion.close()
@@ -1066,7 +1217,7 @@ def convertir_masivo_ranked():
     return redirect(url_for('correos_inbox'))
 
 # ============================================================================
-# SECCIONES NUEVAS: CORREOS GERO, CUENTAS RANKED GERO Y COMPRADOS
+# SECCIONES NUEVAS: CORREOS GERO, CUENTAS RANKED GERO Y COMPRADOS / IC
 # ============================================================================
 
 @app.route('/correos-gero', methods=['GET', 'POST'])
@@ -1413,6 +1564,148 @@ def eliminar_correo_comprado(id):
         cursor.close()
         conexion.close()
     return redirect(url_for('correos_inbox_comprados'))
+
+@app.route('/cuentas-ranked-ic', methods=['GET', 'POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def cuentas_ranked_ic():
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            correo_cuenta = (request.form.get('correo_cuenta') or '').strip()
+            password_cuenta = (request.form.get('password_cuenta') or '').strip()
+            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            estado = request.form.get('estado', 'No Usada')
+            notas = (request.form.get('notas') or '').strip() or f"Subido por: {session.get('username')}"
+
+            cursor.execute(
+                """
+                INSERT INTO cuentas_ranked_ic (usuario_cuenta, password_cuenta, nivel, precio, estado, notas)
+                VALUES (?, ?, '', ?, ?, ?)
+                """,
+                (correo_cuenta, password_cuenta, precio, estado, notas)
+            )
+            conexion.commit()
+            flash('Cuenta Ranked IC registrada', 'success')
+            return redirect(url_for('cuentas_ranked_ic'))
+
+        cursor.execute('SELECT * FROM cuentas_ranked_ic ORDER BY fecha_creacion DESC')
+        cuentas = cursor.fetchall()
+        total_precio_activo = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
+        return render_template(
+            'cuentas_ranked_ic.html',
+            cuentas=cuentas,
+            total_precio_activo=total_precio_activo
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/cuentas-ranked-ic/estado/<int:id>', methods=['POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def cambiar_estado_cuenta_ranked_ic(id):
+    nuevo_estado = request.form.get('estado', 'No Usada')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("UPDATE cuentas_ranked_ic SET estado = ? WHERE id = ?", (nuevo_estado, id))
+        conexion.commit()
+        flash(f'Estado actualizado a: {nuevo_estado}', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_ic'))
+
+@app.route('/cuentas-ranked-ic/eliminar/<int:id>', methods=['POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def eliminar_cuenta_ranked_ic(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM cuentas_ranked_ic WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Cuenta Ranked IC eliminada', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_ic'))
+
+@app.route('/cuentas-vender-milcao', methods=['GET', 'POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def cuentas_vender_milcao():
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            titulo = (request.form.get('titulo') or '').strip()
+            rango = (request.form.get('rango') or '').strip()
+            precio = float((request.form.get('precio') or '0.0').replace(',', '.'))
+            estado = request.form.get('estado', 'En Venta')
+            descripcion = (request.form.get('descripcion') or '').strip()
+
+            cursor.execute(
+                """
+                INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (titulo, rango, precio, estado, descripcion)
+            )
+            conexion.commit()
+            flash('Cuenta publicada en Ventas Milcao (100% para ti)', 'success')
+            return redirect(url_for('cuentas_vender_milcao'))
+
+        cursor.execute('SELECT * FROM cuentas_venta_milcao ORDER BY fecha_publicacion DESC')
+        cuentas = cursor.fetchall()
+        total_milcao = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
+        return render_template(
+            'cuentas_vender_milcao.html',
+            cuentas=cuentas,
+            total_milcao=total_milcao
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/cuentas-vender-milcao/estado/<int:id>', methods=['POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def cambiar_estado_cuenta_venta_milcao(id):
+    nuevo_estado = request.form.get('estado', 'En Venta')
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("UPDATE cuentas_venta_milcao SET estado = ? WHERE id = ?", (nuevo_estado, id))
+        conexion.commit()
+        flash(f'Estado actualizado a: {nuevo_estado}', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_vender_milcao'))
+
+@app.route('/cuentas-vender-milcao/eliminar/<int:id>', methods=['POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def eliminar_cuenta_venta_milcao(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM cuentas_venta_milcao WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Cuenta eliminada de Ventas Milcao', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_vender_milcao'))
 
 # ============================================================================
 # SECCIÓN 3: CUENTAS PARA VENDER (GENERAL Y GERO)
@@ -1771,6 +2064,29 @@ def inicializar_base_datos():
             )
         ''')
         cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cuentas_ranked_ic (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_cuenta TEXT NOT NULL,
+                password_cuenta TEXT NOT NULL,
+                nivel TEXT,
+                precio REAL DEFAULT 0.0,
+                estado TEXT DEFAULT 'No Usada',
+                notas TEXT,
+                fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cuentas_venta_milcao (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titulo TEXT NOT NULL,
+                rango TEXT NOT NULL,
+                precio REAL NOT NULL,
+                estado TEXT DEFAULT 'En Venta',
+                descripcion TEXT,
+                fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
             CREATE TABLE IF NOT EXISTS cuentas_venta_gero (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 titulo TEXT NOT NULL,
@@ -1802,6 +2118,29 @@ def inicializar_base_datos():
                 fuentes TEXT NOT NULL,
                 fecha_retiro TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS secciones_custom (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                titulo TEXT NOT NULL,
+                descripcion TEXT,
+                color TEXT DEFAULT 'primary',
+                orden INTEGER DEFAULT 0,
+                visible_milcao INTEGER DEFAULT 0,
+                visible_gero INTEGER DEFAULT 0,
+                creado_por TEXT,
+                fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS secciones_custom_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                seccion_id INTEGER NOT NULL,
+                titulo TEXT NOT NULL,
+                url_destino TEXT NOT NULL,
+                icono TEXT DEFAULT 'fas fa-link',
+                FOREIGN KEY (seccion_id) REFERENCES secciones_custom(id) ON DELETE CASCADE
             )
         ''')
 

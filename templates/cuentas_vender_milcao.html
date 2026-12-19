@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Cuentas para Vender (Milcao) - Sistema de Boosteos{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 text-white">
+        <div>
+            <h1 class="fw-bold mb-0"><i class="fas fa-tags text-success me-2"></i> Cuentas para Vender (Milcao)</h1>
+            <small class="text-white-50">Sección exclusiva de Inbox Comprados — 100% para Milcao (sin división de 2)</small>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light rounded-pill px-3">
+            <i class="fas fa-arrow-left me-1"></i> Dashboard
+        </a>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm rounded-4 bg-white">
+                <div class="card-body">
+                    <small class="text-muted fw-semibold">Stock Activo (100% Milcao)</small>
+                    <h3 class="fw-bold text-success mb-0">${{ "%.2f"|format(total_milcao|float) }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm rounded-4 bg-white">
+                <div class="card-body">
+                    <small class="text-muted fw-semibold">Total Publicadas</small>
+                    <h3 class="fw-bold text-dark mb-0">{{ cuentas|length }}</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3">Publicar Cuenta en Ventas Milcao</h5>
+            <form method="POST" class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Título / Cuenta</label>
+                    <input type="text" name="titulo" class="form-control" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Rango</label>
+                    <input type="text" name="rango" class="form-control" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Precio (100%)</label>
+                    <input type="text" name="precio" class="form-control" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Estado</label>
+                    <select name="estado" class="form-select">
+                        <option value="En Venta">En Venta</option>
+                        <option value="Reservada">Reservada</option>
+                        <option value="Vendida">Vendida</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Descripción</label>
+                    <input type="text" name="descripcion" class="form-control" placeholder="Detalles">
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-success fw-semibold rounded-pill px-4">
+                        <i class="fas fa-plus me-1"></i> Publicar Cuenta
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 bg-white">
+        <div class="card-body p-4 table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Título</th>
+                        <th>Rango</th>
+                        <th>Precio (100%)</th>
+                        <th>Estado</th>
+                        <th>Descripción</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in cuentas %}
+                    <tr>
+                        <td>{{ c['id'] }}</td>
+                        <td class="fw-semibold">{{ c['titulo'] }}</td>
+                        <td>{{ c['rango'] }}</td>
+                        <td class="fw-bold text-success">${{ "%.2f"|format(c['precio']|float) }}</td>
+                        <td>
+                            <form method="POST" action="{{ url_for('cambiar_estado_cuenta_venta_milcao', id=c['id']) }}" class="d-inline">
+                                <select name="estado" class="form-select form-select-sm" onchange="this.form.submit()">
+                                    <option value="En Venta" {% if c['estado'] == 'En Venta' %}selected{% endif %}>En Venta</option>
+                                    <option value="Reservada" {% if c['estado'] == 'Reservada' %}selected{% endif %}>Reservada</option>
+                                    <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
+                                </select>
+                            </form>
+                        </td>
+                        <td>{{ c['descripcion'] or '-' }}</td>
+                        <td class="text-end">
+                            <form method="POST" action="{{ url_for('eliminar_cuenta_venta_milcao', id=c['id']) }}" class="d-inline" onsubmit="return confirm('¿Eliminar esta cuenta de Ventas Milcao?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">No hay cuentas publicadas en Ventas Milcao.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
