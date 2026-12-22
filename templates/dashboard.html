@@ -51,23 +51,79 @@
         color: #ffffff;
         box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
     }
-    .block-link-btn {
-        background: #f8fafc;
-        color: #0f172a;
-        border: 1px solid #e2e8f0;
-        border-radius: 14px;
-        padding: 10px 14px;
-        font-weight: 700;
-        text-decoration: none;
+    .milcao-section-card {
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .milcao-section-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.22);
+    }
+    .milcao-banner {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        padding: 16px 20px;
+        color: #ffffff;
+        text-decoration: none;
+        font-weight: 700;
+        transition: filter 0.15s ease;
+    }
+    .milcao-banner:hover {
+        color: #ffffff;
+        filter: brightness(1.06);
+    }
+    .milcao-banner-gero {
+        background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+    }
+    .milcao-banner-ic {
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    }
+    .milcao-banner-general {
+        background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    }
+    .milcao-nav-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 14px;
+        border-radius: 14px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #0f172a;
+        font-weight: 600;
+        text-decoration: none;
         transition: all 0.15s ease;
     }
-    .block-link-btn:hover {
-        background: #0f172a;
+    .milcao-nav-item:hover {
+        background: #eef2ff;
+        border-color: #93c5fd;
+        color: #0f172a;
+        transform: translateX(3px);
+    }
+    .milcao-nav-item.is-featured {
+        background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        border-color: transparent;
         color: #ffffff;
-        border-color: #0f172a;
+    }
+    .milcao-nav-item.is-featured:hover {
+        color: #ffffff;
+        filter: brightness(1.05);
+    }
+    .milcao-nav-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.9rem;
+        margin-right: 10px;
+        flex-shrink: 0;
     }
 </style>
 
@@ -425,82 +481,145 @@
     </div>
 
     {% elif es_milcao %}
-    <!-- VISTA MILCAO CON ENCABEZADOS TIPO BOTÓN -->
+    <!-- VISTA MILCAO REDISEÑADA -->
     <div class="row g-4">
-        <div class="col-md-4">
-            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-4 d-flex flex-column justify-content-between">
+        <!-- 1. GERO -->
+        <div class="col-lg-4">
+            <div class="milcao-section-card h-100 d-flex flex-column">
+                <a href="{{ url_for('dashboard_bloque', bloque='gero') }}" class="milcao-banner milcao-banner-gero">
                     <div>
-                        <a href="{{ url_for('dashboard_bloque', bloque='gero') }}" class="block-link-btn mb-2">
-                            <span class="text-danger"><i class="fas fa-user-shield me-2"></i>1. Gero</span>
-                            <i class="fas fa-chevron-right small"></i>
-                        </a>
-                        <p class="text-muted small mb-3">Solo Correos Gero y Cuentas Ranked Gero.</p>
+                        <div class="fs-5"><i class="fas fa-user-shield me-2"></i>1. Gero</div>
+                        <small class="fw-normal text-white-50">Solo Correos Gero y Ranked Gero</small>
                     </div>
-                    <div class="d-grid gap-2">
-                        <a href="{{ url_for('correos_gero') }}" class="btn btn-outline-danger rounded-pill fw-semibold">
-                            <i class="fas fa-inbox me-1"></i> Correos Gero
-                        </a>
-                        <a href="{{ url_for('cuentas_ranked_gero') }}" class="btn btn-outline-warning text-dark rounded-pill fw-semibold">
-                            <i class="fas fa-gamepad me-1"></i> Cuentas Ranked Gero
-                        </a>
-                    </div>
+                    <span class="badge bg-white text-danger rounded-pill px-3 py-2">
+                        Abrir <i class="fas fa-arrow-right ms-1"></i>
+                    </span>
+                </a>
+                <div class="p-3 d-flex flex-column gap-2 flex-grow-1 justify-content-start">
+                    <a href="{{ url_for('correos_gero') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-danger bg-opacity-10 text-danger">
+                                <i class="fas fa-inbox"></i>
+                            </span>
+                            Correos Gero
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
+                    <a href="{{ url_for('cuentas_ranked_gero') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-warning bg-opacity-25 text-dark">
+                                <i class="fas fa-gamepad"></i>
+                            </span>
+                            Cuentas Ranked Gero
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-4">
-            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-4 d-flex flex-column justify-content-between">
+        <!-- 2. INBOX COMPRADOS (IC) -->
+        <div class="col-lg-4">
+            <div class="milcao-section-card h-100 d-flex flex-column">
+                <a href="{{ url_for('dashboard_bloque', bloque='milcao') }}" class="milcao-banner milcao-banner-ic">
                     <div>
-                        <a href="{{ url_for('dashboard_bloque', bloque='milcao') }}" class="block-link-btn mb-2">
-                            <span class="text-success"><i class="fas fa-box-open me-2"></i>2. Inbox Comprados (IC)</span>
-                            <i class="fas fa-chevron-right small"></i>
-                        </a>
-                        <p class="text-muted small mb-3">Ventas 100% Milcao (sin división de 2).</p>
+                        <div class="fs-5"><i class="fas fa-box-open me-2"></i>2. Inbox Comprados (IC)</div>
+                        <small class="fw-normal text-white-50">Ventas 100% Milcao (sin división de 2)</small>
                     </div>
-                    <div class="d-grid gap-2">
-                        <a href="{{ url_for('correos_inbox_comprados') }}" class="btn btn-outline-success rounded-pill fw-semibold">
-                            <i class="fas fa-box-open me-1"></i> Correos Inbox Comprados
-                        </a>
-                        <a href="{{ url_for('cuentas_ranked_ic') }}" class="btn btn-outline-warning text-dark rounded-pill fw-semibold">
-                            <i class="fas fa-shield-alt me-1"></i> Cuentas Ranked IC
-                        </a>
-                        <a href="{{ url_for('cuentas_vender_milcao') }}" class="btn btn-success rounded-pill fw-semibold">
-                            <i class="fas fa-tags me-1"></i> Cuentas para Vender (Milcao)
-                        </a>
-                    </div>
+                    <span class="badge bg-white text-success rounded-pill px-3 py-2">
+                        Abrir <i class="fas fa-arrow-right ms-1"></i>
+                    </span>
+                </a>
+                <div class="p-3 d-flex flex-column gap-2 flex-grow-1 justify-content-start">
+                    <a href="{{ url_for('correos_inbox_comprados') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-success bg-opacity-10 text-success">
+                                <i class="fas fa-box-open"></i>
+                            </span>
+                            Correos Inbox Comprados
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
+                    <a href="{{ url_for('cuentas_ranked_ic') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-warning bg-opacity-25 text-dark">
+                                <i class="fas fa-shield-alt"></i>
+                            </span>
+                            Cuentas Ranked IC
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
+                    <a href="{{ url_for('cuentas_vender_milcao') }}" class="milcao-nav-item is-featured">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-white bg-opacity-25 text-white">
+                                <i class="fas fa-tags"></i>
+                            </span>
+                            Cuentas para Vender (Milcao)
+                        </span>
+                        <i class="fas fa-chevron-right small"></i>
+                    </a>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-4">
-            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-4 d-flex flex-column justify-content-between">
+        <!-- 3. GENERAL Y BOOSTEOS -->
+        <div class="col-lg-4">
+            <div class="milcao-section-card h-100 d-flex flex-column">
+                <a href="{{ url_for('dashboard_bloque', bloque='general') }}" class="milcao-banner milcao-banner-general">
                     <div>
-                        <a href="{{ url_for('dashboard_bloque', bloque='general') }}" class="block-link-btn mb-2">
-                            <span class="text-primary"><i class="fas fa-th-large me-2"></i>3. General y Boosteos</span>
-                            <i class="fas fa-chevron-right small"></i>
-                        </a>
-                        <p class="text-muted small mb-3">Inventario general, inbox y boosteos.</p>
+                        <div class="fs-5"><i class="fas fa-th-large me-2"></i>3. General y Boosteos</div>
+                        <small class="fw-normal text-white-50">Inventario general, inbox y boosteos</small>
                     </div>
-                    <div class="d-grid gap-2">
-                        <a href="{{ url_for('correos_inbox') }}" class="btn btn-outline-danger rounded-pill fw-semibold">
-                            <i class="fas fa-envelope me-1"></i> Correos Inbox
-                        </a>
-                        <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-outline-warning text-dark rounded-pill fw-semibold">
-                            <i class="fas fa-gamepad me-1"></i> Cuentas Ranked Ready
-                        </a>
-                        <a href="{{ url_for('cuentas_vender') }}" class="btn btn-outline-secondary rounded-pill fw-semibold">
-                            <i class="fas fa-shopping-cart me-1"></i> Cuentas para Vender
-                        </a>
-                        <a href="{{ url_for('todos_boosteos') }}" class="btn btn-outline-info rounded-pill fw-semibold">
-                            <i class="fas fa-list-alt me-1"></i> Todos los Boosteos
-                        </a>
-                        <a href="{{ url_for('mis_boosteos') }}" class="btn btn-outline-primary rounded-pill fw-semibold">
-                            <i class="fas fa-check-circle me-1"></i> Mis Boosteos
-                        </a>
-                    </div>
+                    <span class="badge bg-white text-primary rounded-pill px-3 py-2">
+                        Abrir <i class="fas fa-arrow-right ms-1"></i>
+                    </span>
+                </a>
+                <div class="p-3 d-flex flex-column gap-2 flex-grow-1 justify-content-start">
+                    <a href="{{ url_for('correos_inbox') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-danger bg-opacity-10 text-danger">
+                                <i class="fas fa-envelope"></i>
+                            </span>
+                            Correos Inbox
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
+                    <a href="{{ url_for('cuentas_ranked_ready') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-warning bg-opacity-25 text-dark">
+                                <i class="fas fa-gamepad"></i>
+                            </span>
+                            Cuentas Ranked Ready
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
+                    <a href="{{ url_for('cuentas_vender') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-secondary bg-opacity-10 text-secondary">
+                                <i class="fas fa-shopping-cart"></i>
+                            </span>
+                            Cuentas para Vender
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
+                    <a href="{{ url_for('todos_boosteos') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-info bg-opacity-10 text-info">
+                                <i class="fas fa-list-alt"></i>
+                            </span>
+                            Todos los Boosteos
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
+                    <a href="{{ url_for('mis_boosteos') }}" class="milcao-nav-item">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon bg-primary bg-opacity-10 text-primary">
+                                <i class="fas fa-check-circle"></i>
+                            </span>
+                            Mis Boosteos
+                        </span>
+                        <i class="fas fa-chevron-right text-muted small"></i>
+                    </a>
                 </div>
             </div>
         </div>
@@ -510,8 +629,8 @@
     <div class="row g-4 mt-1">
         {% for s in secciones_custom %}
         <div class="col-md-6">
-            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-4">
+            <div class="milcao-section-card h-100">
+                <div class="p-4">
                     <h5 class="fw-bold text-{{ s.color }} mb-1">{{ s.titulo }}</h5>
                     <p class="text-muted small mb-3">{{ s.descripcion }}</p>
                     <div class="d-flex flex-wrap gap-2">
