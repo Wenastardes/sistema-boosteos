@@ -217,6 +217,11 @@ def _parse_precio(valor, defecto=0.0):
     except ValueError:
         return defecto
 
+def _contar_tabla(cursor, tabla):
+    cursor.execute(f"SELECT COUNT(*) as total FROM {tabla}")
+    row = cursor.fetchone()
+    return int(row['total'] or 0) if row else 0
+
 # ============================================================================
 # DECORADORES
 # ============================================================================
@@ -380,6 +385,178 @@ def dashboard():
             ganancia_cuentas_vendidas=resumen['saldo_cuentas_vendidas'],
             total_ganado=resumen['total_ganado'],
         )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/dashboard/bloque/<bloque>')
+@login_required
+@bloquear_si_es_gero
+@solo_correos_inbox_required
+def dashboard_bloque(bloque):
+    bloque = (bloque or '').strip().lower()
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        if bloque == 'gero':
+            if not puede_ver_secciones_gero():
+                flash('No tienes permiso para ver este bloque', 'error')
+                return redirect(url_for('dashboard'))
+            tarjetas = [
+                {
+                    'titulo': 'Correos Gero',
+                    'descripcion': 'Bandeja de correos asignados a Gero.',
+                    'icono': 'fas fa-envelope-open-text',
+                    'bg': 'bg-danger',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-danger',
+                    'btn_texto': 'Abrir Correos Gero',
+                    'url': url_for('correos_gero'),
+                    'contador': _contar_tabla(cursor, 'correos_gero'),
+                },
+                {
+                    'titulo': 'Cuentas Ranked Gero',
+                    'descripcion': 'Inventario de cuentas ranked vinculadas a Gero.',
+                    'icono': 'fas fa-gamepad',
+                    'bg': 'bg-warning',
+                    'text_icon': 'text-dark',
+                    'btn': 'btn-warning text-dark',
+                    'btn_texto': 'Ver Ranked Gero',
+                    'url': url_for('cuentas_ranked_gero'),
+                    'contador': _contar_tabla(cursor, 'cuentas_ranked_gero'),
+                },
+            ]
+            return render_template(
+                'dashboard_bloque.html',
+                bloque_titulo='1. Gero',
+                bloque_subtitulo='Correos y cuentas ranked vinculados a Gero.',
+                tarjetas=tarjetas,
+            )
+
+        if bloque == 'milcao':
+            if not puede_ver_seccion_ic():
+                flash('No tienes permiso para ver este bloque', 'error')
+                return redirect(url_for('dashboard'))
+            tarjetas = [
+                {
+                    'titulo': 'Correos Inbox Comprados',
+                    'descripcion': 'Bandeja exclusiva para enviar a Cuentas Ranked IC.',
+                    'icono': 'fas fa-box-open',
+                    'bg': 'bg-success',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-outline-success',
+                    'btn_texto': 'Abrir Comprados',
+                    'url': url_for('correos_inbox_comprados'),
+                    'contador': _contar_tabla(cursor, 'correos_inbox_comprados'),
+                },
+                {
+                    'titulo': 'Cuentas Ranked IC',
+                    'descripcion': 'Cuentas ranked listas para enviar a Ventas Milcao.',
+                    'icono': 'fas fa-shield-alt',
+                    'bg': 'bg-warning',
+                    'text_icon': 'text-dark',
+                    'btn': 'btn-warning text-dark',
+                    'btn_texto': 'Ver Ranked IC',
+                    'url': url_for('cuentas_ranked_ic'),
+                    'contador': _contar_tabla(cursor, 'cuentas_ranked_ic'),
+                },
+                {
+                    'titulo': 'Cuentas para Vender (Milcao)',
+                    'descripcion': 'Ventas 100% Milcao (sin división de 2).',
+                    'icono': 'fas fa-tags',
+                    'bg': 'bg-success',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-success',
+                    'btn_texto': 'Ver Ventas Milcao',
+                    'url': url_for('cuentas_vender_milcao'),
+                    'contador': _contar_tabla(cursor, 'cuentas_venta_milcao'),
+                },
+            ]
+            return render_template(
+                'dashboard_bloque.html',
+                bloque_titulo='2. Inbox Comprados (IC)',
+                bloque_subtitulo='Flujo completo de compras, Ranked IC y ventas 100% Milcao.',
+                tarjetas=tarjetas,
+            )
+
+        if bloque == 'general':
+            tarjetas = [
+                {
+                    'titulo': 'Correos Inbox',
+                    'descripcion': 'Bandeja general y conversión a Ranked Ready.',
+                    'icono': 'fas fa-envelope',
+                    'bg': 'bg-danger',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-danger',
+                    'btn_texto': 'Abrir Inbox',
+                    'url': url_for('correos_inbox'),
+                    'contador': _contar_tabla(cursor, 'correos_inbox'),
+                },
+                {
+                    'titulo': 'Cuentas Ranked Ready',
+                    'descripcion': 'Inventario general de cuentas competitivas.',
+                    'icono': 'fas fa-shield-alt',
+                    'bg': 'bg-warning',
+                    'text_icon': 'text-dark',
+                    'btn': 'btn-warning text-dark',
+                    'btn_texto': 'Ver Cuentas',
+                    'url': url_for('cuentas_ranked_ready'),
+                    'contador': _contar_tabla(cursor, 'cuentas_ranked'),
+                },
+                {
+                    'titulo': 'Cuentas para Vender',
+                    'descripcion': 'Catálogo general (reparto 50/50).',
+                    'icono': 'fas fa-tags',
+                    'bg': 'bg-secondary',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-secondary',
+                    'btn_texto': 'Ver Catálogo',
+                    'url': url_for('cuentas_vender'),
+                    'contador': _contar_tabla(cursor, 'cuentas_venta'),
+                },
+                {
+                    'titulo': 'Registrar Boosteo',
+                    'descripcion': 'Agrega un nuevo boosteo al sistema.',
+                    'icono': 'fas fa-plus',
+                    'bg': 'bg-primary',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-primary',
+                    'btn_texto': '+ Registrar',
+                    'url': url_for('registrar_boosteo'),
+                    'contador': None,
+                },
+                {
+                    'titulo': 'Mis Boosteos',
+                    'descripcion': 'Tu historial personal de boosteos.',
+                    'icono': 'fas fa-list',
+                    'bg': 'bg-success',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-success',
+                    'btn_texto': 'Ver Míos',
+                    'url': url_for('mis_boosteos'),
+                    'contador': _contar_tabla(cursor, 'boosteos'),
+                },
+                {
+                    'titulo': 'Todos los Boosteos',
+                    'descripcion': 'Historial completo del equipo.',
+                    'icono': 'fas fa-folder-open',
+                    'bg': 'bg-info',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-info text-white',
+                    'btn_texto': 'Ver Todos',
+                    'url': url_for('todos_boosteos'),
+                    'contador': _contar_tabla(cursor, 'boosteos'),
+                },
+            ]
+            return render_template(
+                'dashboard_bloque.html',
+                bloque_titulo='3. General y Boosteos',
+                bloque_subtitulo='Inventario general, correos inbox y registro de boosteos.',
+                tarjetas=tarjetas,
+            )
+
+        flash('Bloque no encontrado', 'error')
+        return redirect(url_for('dashboard'))
     finally:
         cursor.close()
         conexion.close()

@@ -3,93 +3,161 @@
 {% block title %}Dashboard - Sistema de Boosteos{% endblock %}
 
 {% block content %}
+<style>
+    .dash-header {
+        background: rgba(15, 23, 42, 0.32);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(10px);
+    }
+    .kpi-card {
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow: 0 12px 24px rgba(15, 23, 42, 0.16);
+        transition: transform 0.18s ease;
+    }
+    .kpi-card:hover {
+        transform: translateY(-3px);
+    }
+    .dash-card {
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.06);
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .dash-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 14px 28px rgba(15, 23, 42, 0.18) !important;
+    }
+    .icon-badge {
+        width: 54px;
+        height: 54px;
+        border-radius: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    #adminTabs .nav-link {
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        transition: all 0.15s ease;
+    }
+    #adminTabs .nav-link:not(.active) {
+        background-color: rgba(255, 255, 255, 0.92);
+        color: #0f172a;
+    }
+    #adminTabs .nav-link:not(.active):hover {
+        background-color: #ffffff;
+        color: #1d4ed8;
+    }
+    #adminTabs .nav-link.active {
+        background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+        color: #ffffff;
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+    }
+    .block-link-btn {
+        background: #f8fafc;
+        color: #0f172a;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 10px 14px;
+        font-weight: 700;
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        transition: all 0.15s ease;
+    }
+    .block-link-btn:hover {
+        background: #0f172a;
+        color: #ffffff;
+        border-color: #0f172a;
+    }
+</style>
+
 <div class="container py-4">
-    <div class="mb-4 text-white">
-        <h1 class="fw-bold d-flex align-items-center gap-2">
-            <i class="fas fa-chart-line"></i> Dashboard
-        </h1>
-        <p class="text-white-50 mb-0">Bienvenido, {{ session.get('nombre_completo', session.get('username', 'Usuario')) }}!</p>
+    <div class="dash-header rounded-4 p-4 mb-4 text-white d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <h1 class="fw-bold d-flex align-items-center gap-2 mb-1">
+                <i class="fas fa-chart-line text-warning"></i> Dashboard
+            </h1>
+            <p class="text-white-50 mb-0">Bienvenido, <strong class="text-white">{{ session.get('nombre_completo', session.get('username', 'Usuario')) }}</strong></p>
+        </div>
+        {% if es_admin_vista %}
+        <a href="{{ url_for('admin_secciones') }}" class="btn btn-warning text-dark rounded-pill fw-bold px-4 shadow-sm">
+            <i class="fas fa-plus-circle me-1"></i> Crear / Gestionar Secciones
+        </a>
+        {% endif %}
     </div>
 
     {% if es_gero %}
     <div class="row g-4">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-danger text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
+                        <div class="icon-badge bg-danger text-white mb-3">
                             <i class="fas fa-envelope fs-4"></i>
                         </div>
                         <h5 class="fw-bold text-dark">Correos Inbox</h5>
                         <p class="text-muted small">Tus correos inbox y conversión a Ranked Ready</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('correos_gero') }}" class="btn btn-danger px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-inbox me-1"></i> Abrir Inbox
-                        </a>
-                    </div>
+                    <a href="{{ url_for('correos_gero') }}" class="btn btn-danger px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">
+                        <i class="fas fa-inbox me-1"></i> Abrir Inbox
+                    </a>
                 </div>
             </div>
         </div>
-
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
+                        <div class="icon-badge bg-warning text-dark mb-3">
                             <i class="fas fa-shield-alt fs-4"></i>
                         </div>
                         <h5 class="fw-bold text-dark">Cuentas Ranked Ready</h5>
                         <p class="text-muted small">Inventario de cuentas listas y habilitadas</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('cuentas_ranked_gero') }}" class="btn btn-warning text-dark px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-gamepad me-1"></i> Ver Cuentas
-                        </a>
-                    </div>
+                    <a href="{{ url_for('cuentas_ranked_gero') }}" class="btn btn-warning text-dark px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">
+                        <i class="fas fa-gamepad me-1"></i> Ver Cuentas
+                    </a>
                 </div>
             </div>
         </div>
-
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
+                        <div class="icon-badge bg-dark text-white mb-3">
                             <i class="fas fa-tags fs-4"></i>
                         </div>
                         <h5 class="fw-bold text-dark">Cuentas para Vender</h5>
                         <p class="text-muted small">Tu sección privada de cuentas en venta</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('cuentas_vender_gero') }}" class="btn btn-secondary px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-shopping-cart me-1"></i> Ver Catálogo
-                        </a>
-                    </div>
+                    <a href="{{ url_for('cuentas_vender_gero') }}" class="btn btn-dark px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">
+                        <i class="fas fa-shopping-cart me-1"></i> Ver Catálogo
+                    </a>
                 </div>
             </div>
         </div>
     </div>
+
     {% else %}
+    <!-- KPIs PRINCIPALES -->
     <div class="row g-4 mb-4">
         <div class="col-md-6">
-            <div class="card border-0 shadow-sm text-white rounded-4 h-100" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);">
+            <div class="card kpi-card text-white rounded-4 h-100" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);">
                 <div class="card-body p-4 d-flex flex-column align-items-center justify-content-center">
-                    <i class="fas fa-tasks fs-1 mb-2"></i>
-                    <span class="fs-6 text-uppercase fw-semibold tracking-wide text-white-50">Mis Boosteos</span>
+                    <i class="fas fa-tasks fs-1 mb-2 opacity-90"></i>
+                    <span class="fs-6 text-uppercase fw-semibold text-white-50">Mis Boosteos</span>
                     <h2 class="display-4 fw-bold my-2">{{ mis_boosteos_count }}</h2>
                 </div>
             </div>
         </div>
-
         <div class="col-md-6">
             <a href="{{ url_for('historial_ganancias') }}" class="text-decoration-none d-block h-100" title="Ver historial de ganancias y retiros">
-                <div class="card border-0 shadow-sm text-white rounded-4 h-100" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                <div class="card kpi-card text-white rounded-4 h-100" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
                     <div class="card-body p-4 d-flex flex-column align-items-center justify-content-center">
-                        <i class="fas fa-dollar-sign fs-1 mb-2"></i>
-                        <span class="fs-6 text-uppercase fw-semibold tracking-wide text-white-50">Total Ganado</span>
+                        <i class="fas fa-dollar-sign fs-1 mb-2 opacity-90"></i>
+                        <span class="fs-6 text-uppercase fw-semibold text-white-50">Total Ganado</span>
                         <h2 class="display-4 fw-bold my-2">${{ "%.2f"|format(total_ganado|float) }}</h2>
-                        <span class="badge bg-light text-success mt-1">
+                        <span class="badge bg-white text-success rounded-pill px-3 py-1 fw-semibold">
                             <i class="fas fa-history me-1"></i> Historial y Retiros
                         </span>
                     </div>
@@ -98,7 +166,8 @@
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white">
+    <!-- DESGLOSE DINERO GANADO -->
+    <div class="card dash-card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                 <h5 class="fw-bold mb-0 text-dark">
@@ -110,20 +179,20 @@
             </div>
             <div class="row g-3">
                 <div class="col-md-4">
-                    <div class="p-3 rounded-3" style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(139, 92, 246, 0.12)); border: 1px solid rgba(99, 102, 241, 0.35);">
-                        <small class="d-block fw-semibold" style="color: #4f46e5;">Boosteo</small>
+                    <div class="p-3 rounded-3" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                        <small class="d-block fw-bold text-primary">Boosteo</small>
                         <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="p-3 rounded-3" style="background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(168, 85, 247, 0.14)); border: 1px solid rgba(139, 92, 246, 0.4);">
-                        <small class="d-block fw-semibold" style="color: #7c3aed;">Cuentas Vendidas</small>
+                    <div class="p-3 rounded-3" style="background: #f5f3ff; border: 1px solid #ddd6fe;">
+                        <small class="d-block fw-bold" style="color: #6d28d9;">Cuentas Vendidas</small>
                         <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
                     </div>
                 </div>
                 <div class="col-md-4">
                     <a href="{{ url_for('historial_ganancias') }}" class="text-decoration-none d-block">
-                        <div class="p-3 rounded-3 text-white" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.25);">
+                        <div class="p-3 rounded-3 text-white" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
                             <small class="d-block fw-semibold text-white-50">Total Ganado</small>
                             <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(total_ganado|default(0.0)) }}</h4>
                         </div>
@@ -134,119 +203,109 @@
     </div>
 
     {% if es_admin_vista %}
-    <!-- VISTA ADMIN ORDENADA POR SECCIONES (PESTAÑAS) -->
+    <!-- VISTA ADMIN -->
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <ul class="nav nav-pills gap-2" id="adminTabs" role="tablist">
+        <ul class="nav nav-pills gap-2 flex-wrap" id="adminTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link active rounded-pill fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-general" type="button">
+                <button class="nav-link active rounded-pill fw-semibold px-3" data-bs-toggle="pill" data-bs-target="#tab-general" type="button">
                     <i class="fas fa-th-large me-1"></i> General y Boosteos
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link rounded-pill fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-milcao" type="button">
+                <button class="nav-link rounded-pill fw-semibold px-3" data-bs-toggle="pill" data-bs-target="#tab-milcao" type="button">
                     <i class="fas fa-box-open me-1"></i> Bloque Milcao (IC)
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link rounded-pill fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-gero" type="button">
+                <button class="nav-link rounded-pill fw-semibold px-3" data-bs-toggle="pill" data-bs-target="#tab-gero" type="button">
                     <i class="fas fa-user-shield me-1"></i> Gero
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link rounded-pill fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-custom" type="button">
+                <button class="nav-link rounded-pill fw-semibold px-3" data-bs-toggle="pill" data-bs-target="#tab-custom" type="button">
                     <i class="fas fa-layer-group me-1"></i> Mis Secciones ({{ secciones_custom|length }})
                 </button>
             </li>
         </ul>
-        <a href="{{ url_for('admin_secciones') }}" class="btn btn-warning text-dark rounded-pill fw-semibold px-3 shadow-sm">
-            <i class="fas fa-plus-circle me-1"></i> Crear / Gestionar Secciones
-        </a>
     </div>
 
     <div class="tab-content">
         <div class="tab-pane fade show active" id="tab-general">
+            <div class="mb-3">
+                <a href="{{ url_for('dashboard_bloque', bloque='general') }}" class="btn btn-light btn-sm rounded-pill px-3 fw-bold text-dark">
+                    <i class="fas fa-expand-alt me-1"></i> Abrir Vista Completa: General y Boosteos
+                </a>
+            </div>
             <div class="row g-4">
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-plus fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-primary text-white mb-3"><i class="fas fa-plus fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Registrar Boosteo</h5>
                                 <p class="text-muted small">Agrega un nuevo boosteo al sistema</p>
                             </div>
-                            <a href="{{ url_for('registrar_boosteo') }}" class="btn btn-primary px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">+ Registrar</a>
+                            <a href="{{ url_for('registrar_boosteo') }}" class="btn btn-primary rounded-pill fw-semibold w-100 mt-3">+ Registrar</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-list fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-success text-white mb-3"><i class="fas fa-list fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Mis Boosteos</h5>
                                 <p class="text-muted small">Ve tu historial de boosteos</p>
                             </div>
-                            <a href="{{ url_for('mis_boosteos') }}" class="btn btn-success px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">Ver Míos</a>
+                            <a href="{{ url_for('mis_boosteos') }}" class="btn btn-success rounded-pill fw-semibold w-100 mt-3">Ver Míos</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-info text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-folder-open fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-info text-white mb-3"><i class="fas fa-folder-open fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Todos los Boosteos</h5>
                                 <p class="text-muted small">Ve el historial completo</p>
                             </div>
-                            <a href="{{ url_for('todos_boosteos') }}" class="btn btn-info text-white px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">Ver Todos</a>
+                            <a href="{{ url_for('todos_boosteos') }}" class="btn btn-info text-white rounded-pill fw-semibold w-100 mt-3">Ver Todos</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-shield-alt fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-warning text-dark mb-3"><i class="fas fa-shield-alt fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Cuentas Ranked Ready</h5>
                                 <p class="text-muted small">Inventario general de cuentas competitivas</p>
                             </div>
-                            <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-warning text-dark px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">Ver Cuentas</a>
+                            <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-warning text-dark rounded-pill fw-semibold w-100 mt-3">Ver Cuentas</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-danger text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-envelope fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-danger text-white mb-3"><i class="fas fa-envelope fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Correos Inbox</h5>
                                 <p class="text-muted small">Bandeja general y correos vinculados</p>
                             </div>
-                            <a href="{{ url_for('correos_inbox') }}" class="btn btn-danger px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">Abrir Inbox</a>
+                            <a href="{{ url_for('correos_inbox') }}" class="btn btn-danger rounded-pill fw-semibold w-100 mt-3">Abrir Inbox</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-tags fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-secondary text-white mb-3"><i class="fas fa-tags fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Cuentas para Vender</h5>
                                 <p class="text-muted small">Catálogo general (reparto 50/50)</p>
                             </div>
-                            <a href="{{ url_for('cuentas_vender') }}" class="btn btn-secondary px-4 py-2 rounded-pill fw-semibold shadow-sm w-100 mt-3">Ver Catálogo</a>
+                            <a href="{{ url_for('cuentas_vender') }}" class="btn btn-secondary rounded-pill fw-semibold w-100 mt-3">Ver Catálogo</a>
                         </div>
                     </div>
                 </div>
@@ -254,46 +313,45 @@
         </div>
 
         <div class="tab-pane fade" id="tab-milcao">
+            <div class="mb-3">
+                <a href="{{ url_for('dashboard_bloque', bloque='milcao') }}" class="btn btn-light btn-sm rounded-pill px-3 fw-bold text-dark">
+                    <i class="fas fa-expand-alt me-1"></i> Abrir Vista Completa: Bloque Milcao (IC)
+                </a>
+            </div>
             <div class="row g-4">
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-box-open fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-success text-white mb-3"><i class="fas fa-box-open fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Correos Inbox Comprados</h5>
                                 <p class="text-muted small">Bandeja exclusiva de IC</p>
                             </div>
-                            <a href="{{ url_for('correos_inbox_comprados') }}" class="btn btn-outline-success px-4 py-2 rounded-pill fw-semibold w-100 mt-3">Abrir Comprados</a>
+                            <a href="{{ url_for('correos_inbox_comprados') }}" class="btn btn-outline-success rounded-pill fw-semibold w-100 mt-3">Abrir Comprados</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-shield-alt fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-warning text-dark mb-3"><i class="fas fa-shield-alt fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Cuentas Ranked IC</h5>
                                 <p class="text-muted small">Ranked de Inbox Comprados</p>
                             </div>
-                            <a href="{{ url_for('cuentas_ranked_ic') }}" class="btn btn-warning text-dark px-4 py-2 rounded-pill fw-semibold w-100 mt-3">Ver Ranked IC</a>
+                            <a href="{{ url_for('cuentas_ranked_ic') }}" class="btn btn-warning text-dark rounded-pill fw-semibold w-100 mt-3">Ver Ranked IC</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-tags fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-success text-white mb-3"><i class="fas fa-tags fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Cuentas para Vender (Milcao)</h5>
                                 <p class="text-muted small">100% Milcao (sin división de 2)</p>
                             </div>
-                            <a href="{{ url_for('cuentas_vender_milcao') }}" class="btn btn-success px-4 py-2 rounded-pill fw-semibold w-100 mt-3">Ver Ventas Milcao</a>
+                            <a href="{{ url_for('cuentas_vender_milcao') }}" class="btn btn-success rounded-pill fw-semibold w-100 mt-3">Ver Ventas Milcao</a>
                         </div>
                     </div>
                 </div>
@@ -301,32 +359,33 @@
         </div>
 
         <div class="tab-pane fade" id="tab-gero">
+            <div class="mb-3">
+                <a href="{{ url_for('dashboard_bloque', bloque='gero') }}" class="btn btn-light btn-sm rounded-pill px-3 fw-bold text-dark">
+                    <i class="fas fa-expand-alt me-1"></i> Abrir Vista Completa: Gero
+                </a>
+            </div>
             <div class="row g-4">
                 <div class="col-md-6">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-danger text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-envelope-open-text fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-danger text-white mb-3"><i class="fas fa-envelope-open-text fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Correos Gero</h5>
                                 <p class="text-muted small">Correos asignados a Gero</p>
                             </div>
-                            <a href="{{ url_for('correos_gero') }}" class="btn btn-danger px-4 py-2 rounded-pill fw-semibold w-100 mt-3">Ver Correos Gero</a>
+                            <a href="{{ url_for('correos_gero') }}" class="btn btn-danger rounded-pill fw-semibold w-100 mt-3">Ver Correos Gero</a>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-6">
-                    <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
                             <div>
-                                <div class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                                    <i class="fas fa-gamepad fs-4"></i>
-                                </div>
+                                <div class="icon-badge bg-warning text-dark mb-3"><i class="fas fa-gamepad fs-4"></i></div>
                                 <h5 class="fw-bold text-dark">Cuentas Ranked Gero</h5>
                                 <p class="text-muted small">Cuentas ranked vinculadas a Gero</p>
                             </div>
-                            <a href="{{ url_for('cuentas_ranked_gero') }}" class="btn btn-warning text-dark px-4 py-2 rounded-pill fw-semibold w-100 mt-3">Ver Ranked Gero</a>
+                            <a href="{{ url_for('cuentas_ranked_gero') }}" class="btn btn-warning text-dark rounded-pill fw-semibold w-100 mt-3">Ver Ranked Gero</a>
                         </div>
                     </div>
                 </div>
@@ -337,7 +396,7 @@
             <div class="row g-4">
                 {% for s in secciones_custom %}
                 <div class="col-md-6">
-                    <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
                         <div class="card-body p-4">
                             <h5 class="fw-bold text-{{ s.color }} mb-1">{{ s.titulo }}</h5>
                             <p class="text-muted small mb-3">{{ s.descripcion }}</p>
@@ -366,12 +425,16 @@
     </div>
 
     {% elif es_milcao %}
+    <!-- VISTA MILCAO CON ENCABEZADOS TIPO BOTÓN -->
     <div class="row g-4">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <h4 class="fw-bold text-danger mb-1">1. Gero</h4>
+                        <a href="{{ url_for('dashboard_bloque', bloque='gero') }}" class="block-link-btn mb-2">
+                            <span class="text-danger"><i class="fas fa-user-shield me-2"></i>1. Gero</span>
+                            <i class="fas fa-chevron-right small"></i>
+                        </a>
                         <p class="text-muted small mb-3">Solo Correos Gero y Cuentas Ranked Gero.</p>
                     </div>
                     <div class="d-grid gap-2">
@@ -387,10 +450,13 @@
         </div>
 
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <h4 class="fw-bold text-success mb-1">2. Inbox Comprados (IC)</h4>
+                        <a href="{{ url_for('dashboard_bloque', bloque='milcao') }}" class="block-link-btn mb-2">
+                            <span class="text-success"><i class="fas fa-box-open me-2"></i>2. Inbox Comprados (IC)</span>
+                            <i class="fas fa-chevron-right small"></i>
+                        </a>
                         <p class="text-muted small mb-3">Ventas 100% Milcao (sin división de 2).</p>
                     </div>
                     <div class="d-grid gap-2">
@@ -409,13 +475,19 @@
         </div>
 
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <h4 class="fw-bold text-primary mb-1">3. General y Boosteos</h4>
-                        <p class="text-muted small mb-3">Inventario general y boosteos.</p>
+                        <a href="{{ url_for('dashboard_bloque', bloque='general') }}" class="block-link-btn mb-2">
+                            <span class="text-primary"><i class="fas fa-th-large me-2"></i>3. General y Boosteos</span>
+                            <i class="fas fa-chevron-right small"></i>
+                        </a>
+                        <p class="text-muted small mb-3">Inventario general, inbox y boosteos.</p>
                     </div>
                     <div class="d-grid gap-2">
+                        <a href="{{ url_for('correos_inbox') }}" class="btn btn-outline-danger rounded-pill fw-semibold">
+                            <i class="fas fa-envelope me-1"></i> Correos Inbox
+                        </a>
                         <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-outline-warning text-dark rounded-pill fw-semibold">
                             <i class="fas fa-gamepad me-1"></i> Cuentas Ranked Ready
                         </a>
@@ -438,7 +510,7 @@
     <div class="row g-4 mt-1">
         {% for s in secciones_custom %}
         <div class="col-md-6">
-            <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card dash-card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-4">
                     <h5 class="fw-bold text-{{ s.color }} mb-1">{{ s.titulo }}</h5>
                     <p class="text-muted small mb-3">{{ s.descripcion }}</p>
@@ -457,117 +529,77 @@
     {% endif %}
 
     {% else %}
-    <div class="row g-4 mb-4">
+    <!-- OTROS USUARIOS -->
+    <div class="row g-4">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                            <i class="fas fa-plus fs-4"></i>
-                        </div>
+                        <div class="icon-badge bg-primary text-white mb-3"><i class="fas fa-plus fs-4"></i></div>
                         <h5 class="fw-bold text-dark">Registrar Boosteo</h5>
                         <p class="text-muted small">Agrega un nuevo boosteo al sistema</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('registrar_boosteo') }}" class="btn btn-primary px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">+ Registrar</a>
-                    </div>
+                    <a href="{{ url_for('registrar_boosteo') }}" class="btn btn-primary rounded-pill fw-semibold w-100 mt-3">+ Registrar</a>
                 </div>
             </div>
         </div>
-
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                            <i class="fas fa-list fs-4"></i>
-                        </div>
+                        <div class="icon-badge bg-success text-white mb-3"><i class="fas fa-list fs-4"></i></div>
                         <h5 class="fw-bold text-dark">Mis Boosteos</h5>
                         <p class="text-muted small">Ve tu historial de boosteos</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('mis_boosteos') }}" class="btn btn-success px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-check-circle me-1"></i> Ver Míos
-                        </a>
-                    </div>
+                    <a href="{{ url_for('mis_boosteos') }}" class="btn btn-success rounded-pill fw-semibold w-100 mt-3">Ver Míos</a>
                 </div>
             </div>
         </div>
-
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-info text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                            <i class="fas fa-folder-open fs-4"></i>
-                        </div>
+                        <div class="icon-badge bg-info text-white mb-3"><i class="fas fa-folder-open fs-4"></i></div>
                         <h5 class="fw-bold text-dark">Todos los Boosteos</h5>
                         <p class="text-muted small">Ve el historial completo</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('todos_boosteos') }}" class="btn btn-info text-white px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-list-alt me-1"></i> Ver Todos
-                        </a>
-                    </div>
+                    <a href="{{ url_for('todos_boosteos') }}" class="btn btn-info text-white rounded-pill fw-semibold w-100 mt-3">Ver Todos</a>
                 </div>
             </div>
         </div>
-    </div>
-
-    <div class="row g-4 mb-4">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                            <i class="fas fa-shield-alt fs-4"></i>
-                        </div>
+                        <div class="icon-badge bg-warning text-dark mb-3"><i class="fas fa-shield-alt fs-4"></i></div>
                         <h5 class="fw-bold text-dark">Cuentas Ranked Ready</h5>
-                        <p class="text-muted small">Inventario de cuentas listas y habilitadas para competitivo</p>
+                        <p class="text-muted small">Inventario de cuentas listas y habilitadas</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-warning text-dark px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-gamepad me-1"></i> Ver Cuentas
-                        </a>
-                    </div>
+                    <a href="{{ url_for('cuentas_ranked_ready') }}" class="btn btn-warning text-dark rounded-pill fw-semibold w-100 mt-3">Ver Cuentas</a>
                 </div>
             </div>
         </div>
-
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-danger text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                            <i class="fas fa-envelope fs-4"></i>
-                        </div>
+                        <div class="icon-badge bg-danger text-white mb-3"><i class="fas fa-envelope fs-4"></i></div>
                         <h5 class="fw-bold text-dark">Correos Inbox</h5>
-                        <p class="text-muted small">Bandeja de entrada y correos vinculados para verificación</p>
+                        <p class="text-muted small">Bandeja de entrada y correos vinculados</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('correos_inbox') }}" class="btn btn-danger px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-inbox me-1"></i> Abrir Inbox
-                        </a>
-                    </div>
+                    <a href="{{ url_for('correos_inbox') }}" class="btn btn-danger rounded-pill fw-semibold w-100 mt-3">Abrir Inbox</a>
                 </div>
             </div>
         </div>
-
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 text-center h-100 bg-white">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
-                        <div class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center mb-3" style="width: 50px; height: 50px;">
-                            <i class="fas fa-tags fs-4"></i>
-                        </div>
+                        <div class="icon-badge bg-secondary text-white mb-3"><i class="fas fa-tags fs-4"></i></div>
                         <h5 class="fw-bold text-dark">Cuentas para Vender</h5>
-                        <p class="text-muted small">Catálogo de cuentas en stock con precios y detalles</p>
+                        <p class="text-muted small">Catálogo de cuentas en stock</p>
                     </div>
-                    <div class="mt-3">
-                        <a href="{{ url_for('cuentas_vender') }}" class="btn btn-secondary px-4 py-2 rounded-pill fw-semibold shadow-sm w-75">
-                            <i class="fas fa-shopping-cart me-1"></i> Ver Catálogo
-                        </a>
-                    </div>
+                    <a href="{{ url_for('cuentas_vender') }}" class="btn btn-secondary rounded-pill fw-semibold w-100 mt-3">Ver Catálogo</a>
                 </div>
             </div>
         </div>
