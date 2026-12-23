@@ -167,6 +167,61 @@
             font-size: 0.8rem;
             font-weight: 700;
         }
+
+        /* Contraste para cajas claras internas del Dashboard */
+        .bg-white,
+        .bg-light,
+        .card .bg-white,
+        .card .bg-light,
+        [class*="bg-white"] {
+            background-color: #f4f1ff !important;
+            color: #161326 !important;
+        }
+
+        .bg-white *,
+        .bg-light *,
+        .card .bg-white *,
+        .card .bg-light * {
+            color: #161326 !important;
+        }
+
+        /* Botones claros / pills de pestañas */
+        .btn-light,
+        .btn-outline-light,
+        .nav-pills .nav-link:not(.active),
+        .btn-group .btn-light {
+            color: #161326 !important;
+        }
+
+        .btn-outline-light {
+            background-color: rgba(243, 240, 255, 0.92) !important;
+            border-color: #c4b5fd !important;
+        }
+
+        .btn-outline-light:hover {
+            background-color: #ffffff !important;
+            color: #161326 !important;
+        }
+
+        .card:not(.bg-white):not(.bg-light) .text-dark,
+        .table .text-dark {
+            color: var(--text-main) !important;
+        }
+
+        .bg-success, .bg-success *,
+        .bg-primary, .bg-primary *,
+        .bg-danger, .bg-danger *,
+        .bg-info, .bg-info *,
+        .btn-success, .btn-success *,
+        .btn-primary, .btn-primary *,
+        .btn-danger, .btn-danger * {
+            color: #ffffff !important;
+        }
+
+        .badge.bg-warning,
+        .btn-warning {
+            color: #161326 !important;
+        }
     </style>
 </head>
 <body>
