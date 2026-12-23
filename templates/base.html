@@ -120,46 +120,24 @@
             color: var(--text-muted) !important;
         }
 
-        .btn-primary {
-            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-            border: none;
-            border-radius: 10px;
-            font-weight: 600;
+        .card .text-dark,
+        .dash-card .text-dark,
+        .milcao-section-card .text-dark {
+            color: var(--text-main) !important;
         }
 
-        .btn-success {
-            background: linear-gradient(135deg, #10b981, #059669);
-            border: none;
-            border-radius: 10px;
-            font-weight: 600;
+        .badge.bg-light,
+        .badge.bg-white,
+        .badge.bg-warning,
+        .btn-warning {
+            color: var(--ink-dark) !important;
         }
 
-        .btn-danger {
-            background: linear-gradient(135deg, #ef4444, #dc2626);
-            border: none;
-            border-radius: 10px;
-            font-weight: 600;
-        }
-
-        .badge {
-            border-radius: 20px;
-            padding: 5px 12px;
-            font-weight: 700;
-        }
-
-        .alert {
-            border-radius: 12px;
-            border: 1px solid var(--border-soft);
-        }
-
-        .login-container {
-            max-width: 450px;
-            margin: 100px auto;
-        }
-
-        .login-card {
-            background: rgba(31, 26, 51, 0.96) !important;
-            backdrop-filter: blur(10px);
+        .btn-light,
+        .btn-outline-light {
+            background-color: #f3f0ff !important;
+            border-color: #c4b5fd !important;
+            color: var(--ink-dark) !important;
         }
 
         .admin-badge {
@@ -171,85 +149,15 @@
             font-weight: 700;
         }
 
-        /* 1. Cajas de Dinero Ganado (Boosteo / Cuentas Vendidas) en VERDE con texto negro */
-        .card .row .bg-white,
-        .card .row .bg-light,
-        .card .row [class*="bg-white"],
-        .card .row [class*="bg-light"],
-        .ganancia-box,
-        .dinero-card {
-            background: linear-gradient(135deg, #10b981, #059669) !important;
+        .dinero-verde {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
             border: 1px solid #34d399 !important;
             color: var(--ink-dark) !important;
         }
 
-        .card .row .bg-white *,
-        .card .row .bg-light *,
-        .card .row [class*="bg-white"] *,
-        .card .row [class*="bg-light"] *,
-        .ganancia-box *,
-        .dinero-card * {
-            color: var(--ink-dark) !important;
-        }
-
-        /* 2. Cualquier otro fondo claro genérico: texto negro */
-        .bg-white:not(.row *),
-        .bg-light:not(.row *),
-        [class*="bg-white"]:not(.row *),
-        .badge.bg-light,
-        .badge.bg-white {
-            background-color: #f3f0ff !important;
-            color: var(--ink-dark) !important;
-        }
-
-        .bg-white:not(.row *) *,
-        .bg-light:not(.row *) *,
-        .badge.bg-light *,
-        .badge.bg-white * {
-            color: var(--ink-dark) !important;
-        }
-
-        /* 3. Botones claros, pills y "Volver al Dashboard" con letra negra */
-        .btn-light,
-        .btn-outline-light,
-        .btn-white,
-        .nav-pills .nav-link:not(.active),
-        .btn-group .btn-light,
-        a.btn.bg-white,
-        a.btn.bg-light {
-            background-color: #f3f0ff !important;
-            border-color: #c4b5fd !important;
-            color: var(--ink-dark) !important;
-        }
-
-        .btn-light *,
-        .btn-outline-light *,
-        .nav-pills .nav-link:not(.active) *,
-        a.btn.bg-white *,
-        a.btn.bg-light * {
-            color: var(--ink-dark) !important;
-        }
-
-        /* 4. Fondos de color fuerte: mantener contraste legible */
-        .bg-success, .bg-success *,
-        .bg-primary, .bg-primary *,
-        .bg-danger, .bg-danger *,
-        .bg-info, .bg-info *,
-        .btn-success, .btn-success *,
-        .btn-primary, .btn-primary *,
-        .btn-danger, .btn-danger * {
-            color: #ffffff !important;
-        }
-
-        .badge.bg-warning,
-        .badge.bg-warning *,
-        .btn-warning,
-        .btn-warning * {
-            color: var(--ink-dark) !important;
-        }
-
-        /* 5. Forzar texto oscuro en elementos marcados explícitamente con text-dark */
-        .text-dark {
+        .dinero-verde *,
+        .dinero-verde .text-dark,
+        .dinero-verde .text-muted {
             color: var(--ink-dark) !important;
         }
     </style>

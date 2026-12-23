@@ -125,6 +125,17 @@
         margin-right: 10px;
         flex-shrink: 0;
     }
+    .milcao-section-card .milcao-nav-item:not(.is-featured) {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+    }
+    .milcao-section-card .milcao-nav-item:not(.is-featured) .text-muted {
+        color: #475569 !important;
+    }
+    .milcao-section-card .milcao-nav-item.is-featured,
+    .milcao-section-card .milcao-nav-item.is-featured * {
+        color: #ffffff !important;
+    }
 </style>
 
 <div class="container py-4">
@@ -225,7 +236,6 @@
     </div>
 
     {% else %}
-    <!-- KPIs PRINCIPALES -->
     <div class="row g-4 mb-4">
         <div class="col-md-6">
             <div class="card kpi-card text-white rounded-4 h-100" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);">
@@ -254,7 +264,6 @@
         </div>
     </div>
 
-    <!-- DESGLOSE DINERO GANADO -->
     <div class="card dash-card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -267,36 +276,36 @@
             </div>
             <div class="row g-3">
                 <div class="{% if es_milcao %}col-md-3{% else %}col-md-4{% endif %}">
-                    <div class="p-3 rounded-3 h-100" style="background: #eef2ff; border: 1px solid #c7d2fe;">
-                        <small class="d-block fw-bold text-primary">Boosteo</small>
-                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3 h-100 dinero-verde">
+                        <small class="d-block fw-bold">Boosteo</small>
+                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
                     </div>
                 </div>
                 {% if es_milcao %}
                 <div class="col-md-3">
-                    <div class="p-3 rounded-3 h-100" style="background: #f5f3ff; border: 1px solid #ddd6fe;">
-                        <small class="d-block fw-bold" style="color: #6d28d9;">Cuentas Vendidas (50/50)</small>
-                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_50_50|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3 h-100 dinero-verde">
+                        <small class="d-block fw-bold">Cuentas Vendidas (50/50)</small>
+                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_cuentas_50_50|default(0.0)) }}</h4>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <div class="p-3 rounded-3 h-100" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
-                        <small class="d-block fw-bold text-success">Cuentas Vendidas (Solo Milcao)</small>
-                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_milcao|default(0.0)) }}</h4>
-                        <small class="text-muted d-block mt-1">Ranked IC vendidas: ${{ "%.2f"|format(ganancia_ranked_ic|default(0.0)) }}</small>
+                    <div class="p-3 rounded-3 h-100 dinero-verde">
+                        <small class="d-block fw-bold">Cuentas Vendidas (Solo Milcao)</small>
+                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_cuentas_milcao|default(0.0)) }}</h4>
+                        <small class="d-block mt-1">Ranked IC vendidas: ${{ "%.2f"|format(ganancia_ranked_ic|default(0.0)) }}</small>
                     </div>
                 </div>
                 {% else %}
                 <div class="col-md-4">
-                    <div class="p-3 rounded-3 h-100" style="background: #f5f3ff; border: 1px solid #ddd6fe;">
-                        <small class="d-block fw-bold" style="color: #6d28d9;">Cuentas Vendidas</small>
-                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3 h-100 dinero-verde">
+                        <small class="d-block fw-bold">Cuentas Vendidas</small>
+                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
                     </div>
                 </div>
                 {% endif %}
                 <div class="{% if es_milcao %}col-md-3{% else %}col-md-4{% endif %}">
                     <a href="{{ url_for('historial_ganancias') }}" class="text-decoration-none d-block h-100">
-                        <div class="p-3 rounded-3 text-white h-100" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
+                        <div class="p-3 rounded-3 text-white h-100" style="background: linear-gradient(135deg, #047857 0%, #065f46 100%);">
                             <small class="d-block fw-semibold text-white-50">Total Ganado</small>
                             <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(total_ganado|default(0.0)) }}</h4>
                         </div>
@@ -307,7 +316,6 @@
     </div>
 
     {% if es_admin_vista and not usuario_inspeccionado %}
-    <!-- VISTA ADMIN -->
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <ul class="nav nav-pills gap-2 flex-wrap" id="adminTabs" role="tablist">
             <li class="nav-item" role="presentation">
@@ -529,7 +537,6 @@
     </div>
 
     {% elif es_milcao %}
-    <!-- VISTA MILCAO REDISEÑADA -->
     <div class="row g-4">
         <div class="col-lg-4">
             <div class="milcao-section-card h-100 d-flex flex-column">
@@ -693,7 +700,6 @@
     {% endif %}
 
     {% else %}
-    <!-- OTROS USUARIOS -->
     <div class="row g-4">
         <div class="col-md-4">
             <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
