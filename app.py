@@ -8,7 +8,9 @@ import os
 
 app = Flask(__name__)
 app.secret_key = 'tu_clave_secreta_muy_segura_12345'
-app.permanent_session_lifetime = timedelta(hours=2)
+app.permanent_session_lifetime = timedelta(days=30)
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_HTTPONLY'] = True
 
 DB_NAME = 'database.db'
 
