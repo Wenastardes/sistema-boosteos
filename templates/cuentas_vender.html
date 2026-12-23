@@ -95,7 +95,7 @@
                             <th>50% c/u</th>
                             <th style="width: 170px;">Estado</th>
                             <th>Descripción</th>
-                            <th class="text-center" style="width: 240px;">Acciones</th>
+                            <th class="text-center" style="width: 160px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -117,16 +117,15 @@
                             <td>{{ c.descripcion or '-' }}</td>
                             <td class="text-center">
                                 <div class="d-inline-flex align-items-center gap-1 justify-content-center flex-wrap">
-                                    <form method="POST" action="{{ url_for('transferir_ganancia_cuenta_venta', id=c.id) }}" class="d-inline-flex align-items-center gap-1">
-                                        <select name="destino_usuario" class="form-select form-select-sm bg-dark text-white border-success" style="width: 95px;">
-                                            <option value="{{ session.get('username') }}" selected>{{ session.get('username') }}</option>
-                                            <option value="milcao">milcao</option>
-                                            <option value="pache">pache</option>
-                                        </select>
-                                        <button type="submit" class="btn btn-success btn-sm fw-bold" title="Transferir 50% a Total Ganado con registro de origen">
-                                            Transferir
-                                        </button>
-                                    </form>
+                                    {% if puede_crear %}
+                                    <button type="button"
+                                            class="btn btn-warning btn-sm text-dark fw-bold"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalEditarVenta{{ c.id }}"
+                                            title="Editar precio, rango o detalles">
+                                        <i class="fas fa-edit me-1"></i>Editar
+                                    </button>
+                                    {% endif %}
                                     <form method="POST" action="{{ url_for('eliminar_cuenta_venta', id=c.id) }}" style="display:inline;" onsubmit="return confirm('¿Retirar cuenta de venta?');">
                                         <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></button>
                                     </form>
@@ -144,4 +143,53 @@
         </div>
     </div>
 </div>
+
+{% if puede_crear %}
+{% for c in cuentas %}
+<div class="modal fade" id="modalEditarVenta{{ c.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <form method="POST" action="{{ url_for('editar_cuenta_venta', id=c.id) }}">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title"><i class="fas fa-edit text-warning me-2"></i>Editar Cuenta #{{ c.id }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Título / Nombre</label>
+                        <input type="text" name="titulo" class="form-control bg-black text-white border-secondary" value="{{ c.titulo }}" required>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Rango</label>
+                            <input type="text" name="rango" class="form-control bg-black text-white border-secondary" value="{{ c.rango }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Precio ($)</label>
+                            <input type="number" step="0.01" min="0" name="precio" class="form-control bg-black text-white border-secondary" value="{{ '%.2f'|format(c.precio|float) }}" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Estado</label>
+                        <select name="estado" class="form-select bg-black text-white border-secondary">
+                            <option value="En Venta" {% if c.estado == 'En Venta' %}selected{% endif %}>En Venta</option>
+                            <option value="Vendida" {% if c.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
+                            <option value="No Vender" {% if c.estado == 'No Vender' %}selected{% endif %}>No Vender</option>
+                        </select>
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label">Detalles / Skins</label>
+                        <input type="text" name="descripcion" class="form-control bg-black text-white border-secondary" value="{{ c.descripcion or '' }}">
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning text-dark btn-sm fw-bold">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
 {% endblock %}

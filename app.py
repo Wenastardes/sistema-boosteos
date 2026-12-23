@@ -165,15 +165,19 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
     )
     transferencias_recibidas = float(cursor.fetchone()['total'] or 0.0)
 
-    ventas_milcao_100 = 0.0
-    if username == 'milcao':
-        cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_venta_milcao WHERE estado = 'Vendida'")
-        ventas_milcao_100 = float(cursor.fetchone()['total'] or 0.0)
+    cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_venta_milcao WHERE estado = 'Vendida'")
+    ventas_milcao_100_global = float(cursor.fetchone()['total'] or 0.0)
+    ventas_milcao_100 = ventas_milcao_100_global if username == 'milcao' else 0.0
+
+    cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_ranked_ic WHERE estado = 'Vendida'")
+    ranked_ic_vendidas_total = float(cursor.fetchone()['total'] or 0.0)
 
     if username in ('milcao', 'pache'):
-        cuentas_vendidas_bruto = mitad_ventas_global + transferencias_recibidas + ventas_milcao_100
+        cuentas_50_50 = mitad_ventas_global + transferencias_recibidas
     else:
-        cuentas_vendidas_bruto = transferencias_recibidas
+        cuentas_50_50 = transferencias_recibidas
+
+    cuentas_vendidas_bruto = cuentas_50_50 + ventas_milcao_100
 
     cursor.execute(
         """
@@ -198,6 +202,9 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
     return {
         'boosteos_bruto': boosteos_bruto,
         'cuentas_vendidas_bruto': cuentas_vendidas_bruto,
+        'cuentas_50_50': cuentas_50_50,
+        'cuentas_solo_milcao': ventas_milcao_100,
+        'ranked_ic_vendidas_total': ranked_ic_vendidas_total,
         'ventas_bruto_global': ventas_bruto_global,
         'mitad_ventas_global': mitad_ventas_global,
         'ventas_milcao_100': ventas_milcao_100,
@@ -360,15 +367,33 @@ def dashboard():
     cursor = conexion.cursor()
     try:
         username = usuario_actual_nombre()
-        es_gero = (username == 'gero')
-        es_milcao = (username == 'milcao')
         es_admin_vista = es_admin_o_krefard()
 
-        cursor.execute("SELECT COUNT(*) as total FROM boosteos WHERE usuario_id = ?", (session['user_id'],))
+        usuarios_lista = []
+        usuario_inspeccionado = None
+        target_user_id = session['user_id']
+        target_username = username
+
+        if es_admin_vista:
+            cursor.execute("SELECT id, nombre_usuario, nombre_completo FROM usuarios ORDER BY id ASC")
+            usuarios_lista = cursor.fetchall()
+            ver_usuario = (request.args.get('ver_usuario') or '').strip().lower()
+            if ver_usuario:
+                for u in usuarios_lista:
+                    if (u['nombre_usuario'] or '').strip().lower() == ver_usuario:
+                        usuario_inspeccionado = u
+                        target_user_id = u['id']
+                        target_username = (u['nombre_usuario'] or '').strip().lower()
+                        break
+
+        es_gero = (target_username == 'gero')
+        es_milcao = (target_username == 'milcao')
+
+        cursor.execute("SELECT COUNT(*) as total FROM boosteos WHERE usuario_id = ?", (target_user_id,))
         mis_stats = cursor.fetchone()
         mis_boosteos_count = mis_stats['total'] if mis_stats else 0
 
-        resumen = calcular_resumen_ganancias(cursor, session['user_id'], username)
+        resumen = calcular_resumen_ganancias(cursor, target_user_id, target_username)
         secciones_custom = cargar_secciones_custom(cursor, username)
 
         return render_template(
@@ -376,6 +401,8 @@ def dashboard():
             es_gero=es_gero,
             es_milcao=es_milcao,
             es_admin_vista=es_admin_vista,
+            usuarios_lista=usuarios_lista,
+            usuario_inspeccionado=usuario_inspeccionado,
             secciones_custom=secciones_custom,
             puede_ver_gero=puede_ver_secciones_gero(),
             puede_ver_comprados=puede_ver_inbox_comprados(),
@@ -383,6 +410,9 @@ def dashboard():
             mis_boosteos_count=mis_boosteos_count,
             ganancia_boosteos=resumen['saldo_boosteos'],
             ganancia_cuentas_vendidas=resumen['saldo_cuentas_vendidas'],
+            ganancia_cuentas_50_50=resumen['cuentas_50_50'],
+            ganancia_cuentas_milcao=resumen['cuentas_solo_milcao'],
+            ganancia_ranked_ic=resumen['ranked_ic_vendidas_total'],
             total_ganado=resumen['total_ganado'],
         )
     finally:
@@ -692,6 +722,16 @@ def historial_ganancias():
 
         cursor.execute(
             """
+            SELECT id, titulo, rango, precio, estado, descripcion, fecha_publicacion
+            FROM cuentas_venta_milcao
+            WHERE estado = 'Vendida'
+            ORDER BY fecha_publicacion DESC
+            """
+        )
+        cuentas_vendidas_milcao = cursor.fetchall()
+
+        cursor.execute(
+            """
             SELECT id, monto, origen, usuario_origen, detalle, fecha_transferencia
             FROM transferencias_ganancias
             WHERE usuario_destino = ?
@@ -718,6 +758,7 @@ def historial_ganancias():
             resumen=resumen,
             boosteos=boosteos_lista,
             cuentas_vendidas=cuentas_vendidas_lista,
+            cuentas_vendidas_milcao=cuentas_vendidas_milcao,
             transferencias=transferencias_lista,
             retiros=retiros_lista,
             username=username,
@@ -1733,6 +1774,23 @@ def correos_inbox_comprados():
         cursor.close()
         conexion.close()
 
+@app.route('/correos-inbox-comprados/editar-nota/<int:id>', methods=['POST'])
+@login_required
+@permiso_inbox_comprados_required
+@solo_correos_inbox_required
+def editar_nota_correo_comprado(id):
+    nota = (request.form.get('notas') or '').strip()
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("UPDATE correos_inbox_comprados SET notas = ? WHERE id = ?", (nota, id))
+        conexion.commit()
+        flash('Nota actualizada en correo comprado', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_inbox_comprados'))
+
 @app.route('/correos-inbox-comprados/a-ranked-ic/<int:id>', methods=['POST'])
 @login_required
 @permiso_inbox_comprados_required
@@ -2180,38 +2238,6 @@ def editar_cuenta_venta(id):
         cursor.close()
         conexion.close()
     return redirect(url_for('cuentas_vender'))
-
-@app.route('/cuentas-vender/transferir/<int:id>', methods=['POST'])
-@login_required
-@bloquear_si_es_gero
-@solo_correos_inbox_required
-def transferir_ganancia_cuenta_venta(id):
-    destino_usuario = (request.form.get('destino_usuario') or usuario_actual_nombre()).strip().lower()
-    if destino_usuario not in ('milcao', 'pache', 'krefard'):
-        destino_usuario = usuario_actual_nombre()
-
-    conexion = crear_conexion()
-    cursor = conexion.cursor()
-    try:
-        cursor.execute("SELECT * FROM cuentas_venta WHERE id = ?", (id,))
-        cuenta = cursor.fetchone()
-        if not cuenta:
-            flash('Cuenta no encontrada', 'error')
-            return redirect(url_for('cuentas_vender'))
-
-        monto_mitad = float(cuenta['precio'] or 0.0) / 2.0
-        detalle_origen = f"Cuenta vendida: {cuenta['titulo']} ({cuenta['rango']}) - Total ${float(cuenta['precio'] or 0.0):.2f} / 2"
-
-        cursor.execute(
-            "INSERT INTO transferencias_ganancias (usuario_destino, monto, origen, usuario_origen, detalle) VALUES (?, ?, 'Cuentas para Vender', ?, ?)",
-            (destino_usuario, monto_mitad, session.get('username'), detalle_origen)
-        )
-        conexion.commit()
-        flash(f'Transferidos ${monto_mitad:.2f} (50%) al perfil de {destino_usuario} con registro de origen', 'success')
-        return redirect(url_for('cuentas_vender'))
-    finally:
-        cursor.close()
-        conexion.close()
 
 @app.route('/cuentas-vender/estado/<int:id>', methods=['POST'])
 @login_required

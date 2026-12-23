@@ -142,6 +142,36 @@
         {% endif %}
     </div>
 
+    {% if es_admin_vista %}
+    <div class="card dash-card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <i class="fas fa-user-check text-primary"></i>
+                <span class="fw-bold text-dark">Ver ganancias y resumen de usuario:</span>
+                {% if usuario_inspeccionado %}
+                <span class="badge bg-warning text-dark rounded-pill">
+                    Viendo: {{ usuario_inspeccionado['nombre_usuario'] }}
+                </span>
+                {% endif %}
+            </div>
+            <form method="get" action="{{ url_for('dashboard') }}" class="d-flex gap-2 align-items-center flex-wrap">
+                <select name="ver_usuario" class="form-select form-select-sm rounded-pill" style="min-width: 200px;">
+                    <option value="">Mi perfil ({{ session.get('username') }})</option>
+                    {% for u in usuarios_lista %}
+                    <option value="{{ u['nombre_usuario'] }}" {% if usuario_inspeccionado and usuario_inspeccionado['nombre_usuario'] == u['nombre_usuario'] %}selected{% endif %}>
+                        {{ u['nombre_completo'] }} ({{ u['nombre_usuario'] }})
+                    </option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">Filtrar</button>
+                {% if usuario_inspeccionado %}
+                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Limpiar</a>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
     {% if es_gero %}
     <div class="row g-4">
         <div class="col-md-4">
@@ -201,7 +231,9 @@
             <div class="card kpi-card text-white rounded-4 h-100" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);">
                 <div class="card-body p-4 d-flex flex-column align-items-center justify-content-center">
                     <i class="fas fa-tasks fs-1 mb-2 opacity-90"></i>
-                    <span class="fs-6 text-uppercase fw-semibold text-white-50">Mis Boosteos</span>
+                    <span class="fs-6 text-uppercase fw-semibold text-white-50">
+                        {% if usuario_inspeccionado %}Boosteos de {{ usuario_inspeccionado['nombre_usuario'] }}{% else %}Mis Boosteos{% endif %}
+                    </span>
                     <h2 class="display-4 fw-bold my-2">{{ mis_boosteos_count }}</h2>
                 </div>
             </div>
@@ -234,21 +266,37 @@
                 </a>
             </div>
             <div class="row g-3">
-                <div class="col-md-4">
-                    <div class="p-3 rounded-3" style="background: #eef2ff; border: 1px solid #c7d2fe;">
+                <div class="{% if es_milcao %}col-md-3{% else %}col-md-4{% endif %}">
+                    <div class="p-3 rounded-3 h-100" style="background: #eef2ff; border: 1px solid #c7d2fe;">
                         <small class="d-block fw-bold text-primary">Boosteo</small>
                         <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
                     </div>
                 </div>
+                {% if es_milcao %}
+                <div class="col-md-3">
+                    <div class="p-3 rounded-3 h-100" style="background: #f5f3ff; border: 1px solid #ddd6fe;">
+                        <small class="d-block fw-bold" style="color: #6d28d9;">Cuentas Vendidas (50/50)</small>
+                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_50_50|default(0.0)) }}</h4>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-3 rounded-3 h-100" style="background: #ecfdf5; border: 1px solid #a7f3d0;">
+                        <small class="d-block fw-bold text-success">Cuentas Vendidas (Solo Milcao)</small>
+                        <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_milcao|default(0.0)) }}</h4>
+                        <small class="text-muted d-block mt-1">Ranked IC vendidas: ${{ "%.2f"|format(ganancia_ranked_ic|default(0.0)) }}</small>
+                    </div>
+                </div>
+                {% else %}
                 <div class="col-md-4">
-                    <div class="p-3 rounded-3" style="background: #f5f3ff; border: 1px solid #ddd6fe;">
+                    <div class="p-3 rounded-3 h-100" style="background: #f5f3ff; border: 1px solid #ddd6fe;">
                         <small class="d-block fw-bold" style="color: #6d28d9;">Cuentas Vendidas</small>
                         <h4 class="fw-bold mb-0 text-dark">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
                     </div>
                 </div>
-                <div class="col-md-4">
-                    <a href="{{ url_for('historial_ganancias') }}" class="text-decoration-none d-block">
-                        <div class="p-3 rounded-3 text-white" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
+                {% endif %}
+                <div class="{% if es_milcao %}col-md-3{% else %}col-md-4{% endif %}">
+                    <a href="{{ url_for('historial_ganancias') }}" class="text-decoration-none d-block h-100">
+                        <div class="p-3 rounded-3 text-white h-100" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
                             <small class="d-block fw-semibold text-white-50">Total Ganado</small>
                             <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(total_ganado|default(0.0)) }}</h4>
                         </div>
@@ -258,7 +306,7 @@
         </div>
     </div>
 
-    {% if es_admin_vista %}
+    {% if es_admin_vista and not usuario_inspeccionado %}
     <!-- VISTA ADMIN -->
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <ul class="nav nav-pills gap-2 flex-wrap" id="adminTabs" role="tablist">
@@ -483,7 +531,6 @@
     {% elif es_milcao %}
     <!-- VISTA MILCAO REDISEÑADA -->
     <div class="row g-4">
-        <!-- 1. GERO -->
         <div class="col-lg-4">
             <div class="milcao-section-card h-100 d-flex flex-column">
                 <a href="{{ url_for('dashboard_bloque', bloque='gero') }}" class="milcao-banner milcao-banner-gero">
@@ -518,7 +565,6 @@
             </div>
         </div>
 
-        <!-- 2. INBOX COMPRADOS (IC) -->
         <div class="col-lg-4">
             <div class="milcao-section-card h-100 d-flex flex-column">
                 <a href="{{ url_for('dashboard_bloque', bloque='milcao') }}" class="milcao-banner milcao-banner-ic">
@@ -562,7 +608,6 @@
             </div>
         </div>
 
-        <!-- 3. GENERAL Y BOOSTEOS -->
         <div class="col-lg-4">
             <div class="milcao-section-card h-100 d-flex flex-column">
                 <a href="{{ url_for('dashboard_bloque', bloque='general') }}" class="milcao-banner milcao-banner-general">

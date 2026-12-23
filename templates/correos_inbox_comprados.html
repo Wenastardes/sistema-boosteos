@@ -72,7 +72,7 @@
                                 <th>Contraseña</th>
                                 <th>Proveedor</th>
                                 <th>Notas</th>
-                                <th class="text-end" style="width: 250px;">Acciones</th>
+                                <th class="text-end" style="width: 310px;">Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -107,6 +107,13 @@
                                 <td>{{ c['notas'] or '-' }}</td>
                                 <td class="text-end">
                                     <button type="button"
+                                            class="btn btn-outline-light btn-sm fw-semibold"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalNotaComprado{{ c['id'] }}"
+                                            title="Agregar o editar nota de acceso">
+                                        <i class="fas fa-sticky-note me-1"></i>Nota
+                                    </button>
+                                    <button type="button"
                                             class="btn btn-warning text-dark btn-sm fw-semibold"
                                             data-bs-toggle="modal"
                                             data-bs-target="#modalRankedIC{{ c['id'] }}">
@@ -137,6 +144,28 @@
 
     {% for c in correos %}
     <form id="formEliminarComprado{{ c['id'] }}" method="POST" action="{{ url_for('eliminar_correo_comprado', id=c['id']) }}" class="d-none"></form>
+
+    <div class="modal fade" id="modalNotaComprado{{ c['id'] }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark text-white border-secondary">
+                <form method="POST" action="{{ url_for('editar_nota_correo_comprado', id=c['id']) }}">
+                    <div class="modal-header border-secondary">
+                        <h5 class="modal-title"><i class="fas fa-sticky-note text-warning me-2"></i>Nota de Acceso</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-white-50 mb-2">Correo: <strong class="text-white">{{ c['correo'] }}</strong></p>
+                        <label class="form-label small">Nota (ej. No abre / bloqueada / pedir 2FA)</label>
+                        <textarea name="notas" rows="3" class="form-control bg-black text-white border-secondary" placeholder="Escribe aquí si no se puede acceder...">{{ c['notas'] or '' }}</textarea>
+                    </div>
+                    <div class="modal-footer border-secondary">
+                        <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-warning text-dark btn-sm fw-bold">Guardar Nota</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <div class="modal fade" id="modalRankedIC{{ c['id'] }}" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
