@@ -3,7 +3,7 @@
 {% block title %}Correos Inbox Comprados - Boosteos Pro{% endblock %}
 
 {% block content %}
-<div class="container py-4 text-white">
+<div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h2 class="mb-0"><i class="fas fa-shopping-bag me-2 text-success"></i>Correos Inbox Comprados</h2>
         <div class="d-flex gap-2 flex-wrap">
@@ -15,26 +15,26 @@
         </div>
     </div>
 
-    <div class="card bg-dark text-white border-secondary mb-4">
+    <div class="card mb-4">
         <div class="card-body">
             <h5 class="card-title mb-3">Registrar Correo Comprado</h5>
             <form method="POST" action="{{ url_for('correos_inbox_comprados') }}">
                 <div class="row g-3">
                     <div class="col-md-4">
                         <label class="form-label">Correo</label>
-                        <input type="text" name="correo" class="form-control bg-black text-white border-secondary" required>
+                        <input type="text" name="correo" class="form-control" required>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Contraseña</label>
-                        <input type="text" name="password_correo" class="form-control bg-black text-white border-secondary" required>
+                        <input type="text" name="password_correo" class="form-control" required>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label">Proveedor</label>
-                        <input type="text" name="proveedor" class="form-control bg-black text-white border-secondary" value="inbox.eu">
+                        <input type="text" name="proveedor" class="form-control" value="inbox.eu">
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Notas</label>
-                        <input type="text" name="notas" class="form-control bg-black text-white border-secondary" placeholder="Opcional">
+                        <input type="text" name="notas" class="form-control" placeholder="Opcional">
                     </div>
                 </div>
                 <button type="submit" class="btn btn-success mt-3 fw-bold">+ Guardar Comprado</button>
@@ -43,26 +43,29 @@
     </div>
 
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <input type="text" id="buscarComprados" class="form-control form-control-sm bg-black text-white border-secondary" style="max-width: 280px;" placeholder="🔍 Buscar correo o nota...">
-        <span class="badge bg-secondary">Total: {{ correos|length }}</span>
+        <input type="text" id="buscarComprados" class="form-control form-control-sm" style="max-width: 280px;" placeholder="🔍 Buscar correo o nota...">
+        <div class="d-flex gap-2">
+            <span class="badge bg-success">Buenos: {{ correos|length }}</span>
+            <span class="badge bg-warning text-dark">Con problemas: {{ correos_problemas|length }}</span>
+        </div>
     </div>
 
     <form id="formMasivoComprados" method="POST" action="{{ url_for('enviar_masivo_comprados_ranked_ic') }}">
-        <div class="card bg-dark text-white border-secondary mb-3">
+        <div class="card mb-3">
             <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center gap-2">
                 <span class="small fw-semibold text-warning"><i class="fas fa-layer-group me-1"></i>Envío masivo a Ranked IC:</span>
-                <input type="text" name="precio_general" class="form-control form-control-sm bg-black text-white border-secondary" style="width: 120px;" value="0.00" placeholder="Precio">
-                <input type="text" name="notas_extra" class="form-control form-control-sm bg-black text-white border-secondary" style="width: 220px;" placeholder="Nota extra (opcional)">
+                <input type="text" name="precio_general" class="form-control form-control-sm" style="width: 120px;" value="0.00" placeholder="Precio">
+                <input type="text" name="notas_extra" class="form-control form-control-sm" style="width: 220px;" placeholder="Nota extra (opcional)">
                 <button type="submit" class="btn btn-warning text-dark btn-sm fw-bold">
                     <i class="fas fa-shield-alt me-1"></i>Enviar Seleccionados a Ranked IC
                 </button>
             </div>
         </div>
 
-        <div class="card bg-dark text-white border-secondary">
+        <div class="card">
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-dark table-hover mb-0 align-middle">
+                    <table class="table table-hover mb-0 align-middle">
                         <thead>
                             <tr>
                                 <th style="width: 40px;">
@@ -72,7 +75,7 @@
                                 <th>Contraseña</th>
                                 <th>Proveedor</th>
                                 <th>Notas</th>
-                                <th class="text-end" style="width: 310px;">Acciones</th>
+                                <th class="text-end" style="width: 340px;">Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -84,10 +87,7 @@
                                 <td>
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         <span class="text-break">{{ c['correo'] }}</span>
-                                        <button type="button"
-                                                class="btn btn-outline-info btn-sm py-0 px-2 btn-copiar"
-                                                data-copy="{{ c['correo'] }}"
-                                                title="Copiar correo">
+                                        <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 btn-copiar" data-copy="{{ c['correo'] }}" title="Copiar correo">
                                             <i class="fas fa-copy me-1"></i>Copiar
                                         </button>
                                     </div>
@@ -95,10 +95,7 @@
                                 <td>
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         <code>{{ c['password_correo'] }}</code>
-                                        <button type="button"
-                                                class="btn btn-outline-warning btn-sm py-0 px-2 btn-copiar"
-                                                data-copy="{{ c['password_correo'] }}"
-                                                title="Copiar contraseña">
+                                        <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 btn-copiar" data-copy="{{ c['password_correo'] }}" title="Copiar contraseña">
                                             <i class="fas fa-key me-1"></i>Copiar
                                         </button>
                                     </div>
@@ -110,7 +107,7 @@
                                             class="btn btn-outline-light btn-sm fw-semibold"
                                             data-bs-toggle="modal"
                                             data-bs-target="#modalNotaComprado{{ c['id'] }}"
-                                            title="Agregar o editar nota de acceso">
+                                            title="Nota">
                                         <i class="fas fa-sticky-note me-1"></i>Nota
                                     </button>
                                     <button type="button"
@@ -118,6 +115,12 @@
                                             data-bs-toggle="modal"
                                             data-bs-target="#modalRankedIC{{ c['id'] }}">
                                         <i class="fas fa-shield-alt me-1"></i>A Ranked IC
+                                    </button>
+                                    <button type="submit"
+                                            form="formProblemaComprado{{ c['id'] }}"
+                                            class="btn btn-outline-warning btn-sm"
+                                            title="Mover a Correos con Problemas">
+                                        <i class="fas fa-exclamation-triangle"></i>
                                     </button>
                                     <button type="submit"
                                             form="formEliminarComprado{{ c['id'] }}"
@@ -131,7 +134,7 @@
                             {% else %}
                             <tr>
                                 <td colspan="6" class="text-center text-muted py-4">
-                                    No hay correos comprados registrados.
+                                    No hay correos buenos registrados.
                                 </td>
                             </tr>
                             {% endfor %}
@@ -142,23 +145,101 @@
         </div>
     </form>
 
-    {% for c in correos %}
+    <!-- Apartado: Correos con Problemas -->
+    <div class="card mt-4 border-warning">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 text-warning">
+                <i class="fas fa-exclamation-triangle me-2"></i>Correos con Problemas
+            </h5>
+            <span class="badge bg-warning text-dark">{{ correos_problemas|length }}</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Correo</th>
+                            <th>Contraseña</th>
+                            <th>Proveedor</th>
+                            <th>Notas</th>
+                            <th class="text-end" style="width: 260px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in correos_problemas %}
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="text-break">{{ c['correo'] }}</span>
+                                    <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 btn-copiar" data-copy="{{ c['correo'] }}" title="Copiar correo">
+                                        <i class="fas fa-copy me-1"></i>Copiar
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <code>{{ c['password_correo'] }}</code>
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 btn-copiar" data-copy="{{ c['password_correo'] }}" title="Copiar contraseña">
+                                        <i class="fas fa-key me-1"></i>Copiar
+                                    </button>
+                                </div>
+                            </td>
+                            <td>{{ c['proveedor'] or 'inbox.eu' }}</td>
+                            <td>{{ c['notas'] or '-' }}</td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-outline-light btn-sm fw-semibold"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalNotaComprado{{ c['id'] }}"
+                                        title="Nota">
+                                    <i class="fas fa-sticky-note"></i>
+                                </button>
+                                <button type="submit"
+                                        form="formProblemaComprado{{ c['id'] }}"
+                                        class="btn btn-success btn-sm"
+                                        title="Devolver a Correos Buenos">
+                                    <i class="fas fa-undo me-1"></i>Bueno
+                                </button>
+                                <button type="submit"
+                                        form="formEliminarComprado{{ c['id'] }}"
+                                        class="btn btn-danger btn-sm"
+                                        title="Eliminar"
+                                        onclick="return confirm('¿Eliminar correo comprado?');">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">
+                                No hay correos marcados con problemas.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% for c in correos + correos_problemas %}
+    <form id="formProblemaComprado{{ c['id'] }}" method="POST" action="{{ url_for('toggle_problema_correo_comprado', id=c['id']) }}" class="d-none"></form>
     <form id="formEliminarComprado{{ c['id'] }}" method="POST" action="{{ url_for('eliminar_correo_comprado', id=c['id']) }}" class="d-none"></form>
 
     <div class="modal fade" id="modalNotaComprado{{ c['id'] }}" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content bg-dark text-white border-secondary">
+            <div class="modal-content">
                 <form method="POST" action="{{ url_for('editar_nota_correo_comprado', id=c['id']) }}">
-                    <div class="modal-header border-secondary">
+                    <div class="modal-header">
                         <h5 class="modal-title"><i class="fas fa-sticky-note text-warning me-2"></i>Nota de Acceso</h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="small text-white-50 mb-2">Correo: <strong class="text-white">{{ c['correo'] }}</strong></p>
+                        <p class="small text-muted mb-2">Correo: <strong>{{ c['correo'] }}</strong></p>
                         <label class="form-label small">Nota (ej. No abre / bloqueada / pedir 2FA)</label>
-                        <textarea name="notas" rows="3" class="form-control bg-black text-white border-secondary" placeholder="Escribe aquí si no se puede acceder...">{{ c['notas'] or '' }}</textarea>
+                        <textarea name="notas" rows="3" class="form-control" placeholder="Escribe aquí si no se puede acceder...">{{ c['notas'] or '' }}</textarea>
                     </div>
-                    <div class="modal-footer border-secondary">
+                    <div class="modal-footer">
                         <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
                         <button type="submit" class="btn btn-warning text-dark btn-sm fw-bold">Guardar Nota</button>
                     </div>
@@ -169,24 +250,24 @@
 
     <div class="modal fade" id="modalRankedIC{{ c['id'] }}" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content bg-dark text-white border-secondary">
+            <div class="modal-content">
                 <form method="POST" action="{{ url_for('enviar_correo_comprado_ranked_ic', id=c['id']) }}">
-                    <div class="modal-header border-secondary">
+                    <div class="modal-header">
                         <h5 class="modal-title"><i class="fas fa-shield-alt text-warning me-2"></i>Enviar a Cuentas Ranked IC</h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="small text-white-50 mb-3">Correo: <strong class="text-white">{{ c['correo'] }}</strong></p>
+                        <p class="small text-muted mb-3">Correo: <strong>{{ c['correo'] }}</strong></p>
                         <div class="mb-3">
                             <label class="form-label small">Precio</label>
-                            <input type="text" name="precio_ranked" class="form-control bg-black text-white border-secondary" value="0.00" required>
+                            <input type="text" name="precio_ranked" class="form-control" value="0.00" required>
                         </div>
                         <div class="mb-0">
                             <label class="form-label small">Notas (opcional)</label>
-                            <input type="text" name="notas" class="form-control bg-black text-white border-secondary" placeholder="Ej: Cuenta lista para IC">
+                            <input type="text" name="notas" class="form-control" placeholder="Ej: Cuenta lista para IC">
                         </div>
                     </div>
-                    <div class="modal-footer border-secondary">
+                    <div class="modal-footer">
                         <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
                         <button type="submit" class="btn btn-warning text-dark btn-sm fw-bold">Confirmar Envío</button>
                     </div>
@@ -216,53 +297,10 @@
     });
 
     document.getElementById('formMasivoComprados')?.addEventListener('submit', function (e) {
-        const marcados = document.querySelectorAll('.chk-comprado:checked').length;
-        if (marcados === 0) {
+        if (document.querySelectorAll('.chk-comprado:checked').length === 0) {
             e.preventDefault();
             alert('Selecciona al menos un correo comprado.');
         }
-    });
-
-    function copiarTexto(texto, btn) {
-        const originalHtml = btn.innerHTML;
-        const marcarCopiado = () => {
-            btn.innerHTML = '<i class="fas fa-check me-1"></i>Copiado';
-            btn.classList.remove('btn-outline-info', 'btn-outline-warning');
-            btn.classList.add('btn-success', 'text-white');
-            setTimeout(() => {
-                btn.innerHTML = originalHtml;
-                btn.classList.remove('btn-success', 'text-white');
-                btn.classList.add(btn.dataset.variant || 'btn-outline-info');
-            }, 1400);
-        };
-
-        btn.dataset.variant = btn.classList.contains('btn-outline-warning') ? 'btn-outline-warning' : 'btn-outline-info';
-
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(texto).then(marcarCopiado).catch(() => fallbackCopy(texto, marcarCopiado));
-        } else {
-            fallbackCopy(texto, marcarCopiado);
-        }
-    }
-
-    function fallbackCopy(texto, cb) {
-        const ta = document.createElement('textarea');
-        ta.value = texto;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        try {
-            document.execCommand('copy');
-            cb();
-        } finally {
-            document.body.removeChild(ta);
-        }
-    }
-
-    document.querySelectorAll('.btn-copiar').forEach(btn => {
-        btn.addEventListener('click', () => copiarTexto(btn.dataset.copy || '', btn));
     });
 </script>
 {% endblock %}

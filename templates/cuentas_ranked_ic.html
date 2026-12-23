@@ -4,10 +4,10 @@
 
 {% block content %}
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 text-white">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
             <h1 class="fw-bold mb-0"><i class="fas fa-shield-alt text-warning me-2"></i> Cuentas Ranked IC</h1>
-            <small class="text-white-50">Inventario de cuentas Ranked vinculadas a Inbox Comprados</small>
+            <small class="text-muted">Inventario de cuentas Ranked vinculadas a Inbox Comprados</small>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <a href="{{ url_for('correos_inbox_comprados') }}" class="btn btn-outline-success rounded-pill px-3">
@@ -24,7 +24,7 @@
 
     <div class="row g-3 mb-4">
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card h-100">
                 <div class="card-body">
                     <small class="text-muted fw-semibold">Stock Activo (No Vendidas)</small>
                     <h3 class="fw-bold text-success mb-0">${{ "%.2f"|format(total_precio_activo|float) }}</h3>
@@ -32,16 +32,16 @@
             </div>
         </div>
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm rounded-4 bg-white">
+            <div class="card h-100">
                 <div class="card-body">
                     <small class="text-muted fw-semibold">Total Cuentas IC</small>
-                    <h3 class="fw-bold text-dark mb-0">{{ cuentas|length }}</h3>
+                    <h3 class="fw-bold mb-0">{{ cuentas|length }}</h3>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card mb-4">
         <div class="card-body p-4">
             <h5 class="fw-bold mb-3">Agregar Cuenta Ranked IC</h5>
             <form method="POST" class="row g-3">
@@ -79,9 +79,9 @@
     </div>
 
     <form id="formMasivoVentaMilcao" method="POST" action="{{ url_for('enviar_masivo_ic_a_venta_milcao') }}">
-        <div class="card border-0 shadow-sm rounded-4 bg-white mb-3">
+        <div class="card mb-3">
             <div class="card-body py-3 px-4 d-flex flex-wrap align-items-center gap-2">
-                <span class="small fw-bold text-dark"><i class="fas fa-tags text-success me-1"></i>Enviar seleccionadas a Cuentas para Vender (Milcao):</span>
+                <span class="small fw-bold"><i class="fas fa-tags text-success me-1"></i>Enviar seleccionadas a Cuentas para Vender (Milcao):</span>
                 <input type="text" name="rango_general" class="form-control form-control-sm" style="width: 170px;" placeholder="Rango (ej: GC1)" required>
                 <input type="text" name="precio_general" class="form-control form-control-sm" style="width: 120px;" placeholder="Precio (opcional)">
                 <button type="submit" class="btn btn-success btn-sm rounded-pill fw-semibold px-3">
@@ -90,7 +90,7 @@
             </div>
         </div>
 
-        <div class="card border-0 shadow-sm rounded-4 bg-white">
+        <div class="card">
             <div class="card-body p-4 table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead>
@@ -114,12 +114,26 @@
                                 <input type="checkbox" name="seleccionados" value="{{ c['id'] }}" class="form-check-input chk-ic">
                             </td>
                             <td>{{ c['id'] }}</td>
-                            <td class="fw-semibold">{{ c['usuario_cuenta'] }}</td>
-                            <td><code>{{ c['password_cuenta'] }}</code></td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fw-semibold text-break">{{ c['usuario_cuenta'] }}</span>
+                                    <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 btn-copiar" data-copy="{{ c['usuario_cuenta'] }}" title="Copiar cuenta">
+                                        <i class="fas fa-copy me-1"></i>Copiar
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <code>{{ c['password_cuenta'] }}</code>
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 btn-copiar" data-copy="{{ c['password_cuenta'] }}" title="Copiar contraseña">
+                                        <i class="fas fa-key me-1"></i>Copiar
+                                    </button>
+                                </div>
+                            </td>
                             <td>${{ "%.2f"|format(c['precio']|float) }}</td>
                             <td>
-                                <select class="form-select form-select-sm"
-                                        onchange="document.getElementById('estadoForm{{ c['id'] }}').querySelector('input[name=estado]').value=this.value; document.getElementById('estadoForm{{ c['id'] }}').submit();">
+                                <select class="form-select form-select-sm js-estado-ic"
+                                    data-form-id="estadoForm{{ c['id'] }}">
                                     <option value="No Usada" {% if c['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
                                     <option value="En Uso" {% if c['estado'] == 'En Uso' %}selected{% endif %}>En Uso</option>
                                     <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
@@ -164,10 +178,10 @@
                 <form method="POST" action="{{ url_for('enviar_cuenta_ic_a_venta_milcao', id=c['id']) }}">
                     <div class="modal-header">
                         <h5 class="modal-title"><i class="fas fa-tags text-success me-2"></i>Enviar a Cuentas para Vender (Milcao)</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="small text-muted mb-3">Cuenta: <strong class="text-dark">{{ c['usuario_cuenta'] }}</strong></p>
+                        <p class="small text-muted mb-3">Cuenta: <strong>{{ c['usuario_cuenta'] }}</strong></p>
                         <div class="mb-3">
                             <label class="form-label small fw-semibold">Rango</label>
                             <input type="text" name="rango" class="form-control" placeholder="Ej: GC1 / SSL" required>
@@ -182,7 +196,7 @@
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancelar</button>
                         <button type="submit" class="btn btn-success btn-sm fw-semibold">Publicar en Ventas Milcao</button>
                     </div>
                 </form>
@@ -194,16 +208,21 @@
 
 <script>
     document.getElementById('checkTodosIC')?.addEventListener('change', function () {
-        document.querySelectorAll('.chk-ic').forEach(chk => {
-            chk.checked = this.checked;
-        });
+        document.querySelectorAll('.chk-ic').forEach(chk => chk.checked = this.checked);
     });
-
     document.getElementById('formMasivoVentaMilcao')?.addEventListener('submit', function (e) {
-        const marcados = document.querySelectorAll('.chk-ic:checked').length;
-        if (marcados === 0) {
+        if (document.querySelectorAll('.chk-ic:checked').length === 0) {
             e.preventDefault();
             alert('Selecciona al menos una cuenta Ranked IC.');
+    document.querySelectorAll('.js-estado-ic').forEach(sel => {
+    sel.addEventListener('change', function () {
+        const form = document.getElementById(this.dataset.formId);
+        if (!form) return;
+        const input = form.querySelector('input[name="estado"]');
+        if (input) input.value = this.value;
+        form.submit();
+    });
+});
         }
     });
 </script>

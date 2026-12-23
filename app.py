@@ -1762,7 +1762,7 @@ def correos_inbox_comprados():
             notas = (request.form.get('notas') or '').strip() or f"Comprado por: {session.get('username')}"
 
             cursor.execute(
-                "INSERT INTO correos_inbox_comprados (correo, password_correo, proveedor, notas) VALUES (?, ?, ?, ?)",
+                "INSERT INTO correos_inbox_comprados (correo, password_correo, proveedor, notas, es_problema) VALUES (?, ?, ?, ?, 0)",
                 (correo, password_correo, proveedor, notas)
             )
             conexion.commit()
@@ -1770,11 +1770,46 @@ def correos_inbox_comprados():
             return redirect(url_for('correos_inbox_comprados'))
 
         cursor.execute('SELECT * FROM correos_inbox_comprados ORDER BY fecha_registro DESC')
-        correos = cursor.fetchall()
-        return render_template('correos_inbox_comprados.html', correos=correos)
+        todos_comprados = cursor.fetchall()
+        correos_buenos = [c for c in todos_comprados if (c['es_problema'] or 0) == 0]
+        correos_problemas = [c for c in todos_comprados if (c['es_problema'] or 0) == 1]
+        return render_template(
+            'correos_inbox_comprados.html',
+            correos=correos_buenos,
+            correos_problemas=correos_problemas,
+        )
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/correos-inbox-comprados/toggle-problema/<int:id>', methods=['POST'])
+@login_required
+@permiso_inbox_comprados_required
+@solo_correos_inbox_required
+def toggle_problema_correo_comprado(id):
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT es_problema FROM correos_inbox_comprados WHERE id = ?", (id,))
+        row = cursor.fetchone()
+        if not row:
+            flash('El correo no existe', 'error')
+            return redirect(url_for('correos_inbox_comprados'))
+
+        nuevo_estado = 0 if (row['es_problema'] or 0) == 1 else 1
+        cursor.execute(
+            "UPDATE correos_inbox_comprados SET es_problema = ? WHERE id = ?",
+            (nuevo_estado, id)
+        )
+        conexion.commit()
+        if nuevo_estado == 1:
+            flash('Correo movido a "Correos con Problemas"', 'warning')
+        else:
+            flash('Correo devuelto a "Correos Buenos"', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_inbox_comprados'))
 
 @app.route('/correos-inbox-comprados/editar-nota/<int:id>', methods=['POST'])
 @login_required
@@ -2470,6 +2505,7 @@ def inicializar_base_datos():
                 password_correo TEXT NOT NULL,
                 proveedor TEXT,
                 notas TEXT,
+                es_problema INTEGER DEFAULT 0,
                 fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
@@ -2558,6 +2594,11 @@ def inicializar_base_datos():
         columnas = [col['name'] for col in cursor.fetchall()]
         if 'precio' not in columnas:
             cursor.execute("ALTER TABLE cuentas_ranked ADD COLUMN precio REAL DEFAULT 0.0")
+
+        cursor.execute("PRAGMA table_info(correos_inbox_comprados)")
+        cols_ic = [col['name'] for col in cursor.fetchall()]
+        if 'es_problema' not in cols_ic:
+            cursor.execute("ALTER TABLE correos_inbox_comprados ADD COLUMN es_problema INTEGER DEFAULT 0")
 
         usuarios_lista = [
             {'u': 'krefard', 'p': 'krefard123', 'n': 'Administrador Krefard', 'a': 1},
