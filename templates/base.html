@@ -15,7 +15,8 @@
             --bg-input: #141022;
             --border-soft: #3b315e;
             --text-main: #f3f0ff;
-            --text-muted: #b3a8d6;
+            --text-muted: #c7bde6;
+            --ink-dark: #0f172a;
             --primary-color: #7c3aed;
             --secondary-color: #a855f7;
             --success-color: #10b981;
@@ -86,8 +87,14 @@
 
         .table thead th {
             background-color: var(--bg-card-alt) !important;
-            color: #ddd6fe !important;
+            color: #ede9fe !important;
             border-bottom-color: var(--border-soft) !important;
+        }
+
+        .table tfoot td,
+        .table tfoot th {
+            background-color: var(--bg-card-alt) !important;
+            color: var(--text-main) !important;
         }
 
         .form-control,
@@ -100,17 +107,13 @@
         }
 
         .form-control::placeholder {
-            color: #8276a8 !important;
+            color: #8f84b5 !important;
         }
 
         .form-control:focus,
         .form-select:focus {
             border-color: var(--secondary-color) !important;
             box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.22) !important;
-        }
-
-        .text-dark {
-            color: var(--text-main) !important;
         }
 
         .text-muted {
@@ -141,7 +144,7 @@
         .badge {
             border-radius: 20px;
             padding: 5px 12px;
-            font-weight: 600;
+            font-weight: 700;
         }
 
         .alert {
@@ -161,53 +164,73 @@
 
         .admin-badge {
             background: linear-gradient(135deg, #f59e0b, #d97706);
-            color: #111827;
+            color: var(--ink-dark);
             padding: 3px 10px;
             border-radius: 15px;
             font-size: 0.8rem;
             font-weight: 700;
         }
 
-        /* Contraste para cajas claras internas del Dashboard */
-        .bg-white,
-        .bg-light,
-        .card .bg-white,
-        .card .bg-light,
-        [class*="bg-white"] {
-            background-color: #f4f1ff !important;
-            color: #161326 !important;
+        /* 1. Cajas de Dinero Ganado (Boosteo / Cuentas Vendidas) en VERDE con texto negro */
+        .card .row .bg-white,
+        .card .row .bg-light,
+        .card .row [class*="bg-white"],
+        .card .row [class*="bg-light"],
+        .ganancia-box,
+        .dinero-card {
+            background: linear-gradient(135deg, #10b981, #059669) !important;
+            border: 1px solid #34d399 !important;
+            color: var(--ink-dark) !important;
         }
 
-        .bg-white *,
-        .bg-light *,
-        .card .bg-white *,
-        .card .bg-light * {
-            color: #161326 !important;
+        .card .row .bg-white *,
+        .card .row .bg-light *,
+        .card .row [class*="bg-white"] *,
+        .card .row [class*="bg-light"] *,
+        .ganancia-box *,
+        .dinero-card * {
+            color: var(--ink-dark) !important;
         }
 
-        /* Botones claros / pills de pestañas */
+        /* 2. Cualquier otro fondo claro genérico: texto negro */
+        .bg-white:not(.row *),
+        .bg-light:not(.row *),
+        [class*="bg-white"]:not(.row *),
+        .badge.bg-light,
+        .badge.bg-white {
+            background-color: #f3f0ff !important;
+            color: var(--ink-dark) !important;
+        }
+
+        .bg-white:not(.row *) *,
+        .bg-light:not(.row *) *,
+        .badge.bg-light *,
+        .badge.bg-white * {
+            color: var(--ink-dark) !important;
+        }
+
+        /* 3. Botones claros, pills y "Volver al Dashboard" con letra negra */
         .btn-light,
         .btn-outline-light,
+        .btn-white,
         .nav-pills .nav-link:not(.active),
-        .btn-group .btn-light {
-            color: #161326 !important;
-        }
-
-        .btn-outline-light {
-            background-color: rgba(243, 240, 255, 0.92) !important;
+        .btn-group .btn-light,
+        a.btn.bg-white,
+        a.btn.bg-light {
+            background-color: #f3f0ff !important;
             border-color: #c4b5fd !important;
+            color: var(--ink-dark) !important;
         }
 
-        .btn-outline-light:hover {
-            background-color: #ffffff !important;
-            color: #161326 !important;
+        .btn-light *,
+        .btn-outline-light *,
+        .nav-pills .nav-link:not(.active) *,
+        a.btn.bg-white *,
+        a.btn.bg-light * {
+            color: var(--ink-dark) !important;
         }
 
-        .card:not(.bg-white):not(.bg-light) .text-dark,
-        .table .text-dark {
-            color: var(--text-main) !important;
-        }
-
+        /* 4. Fondos de color fuerte: mantener contraste legible */
         .bg-success, .bg-success *,
         .bg-primary, .bg-primary *,
         .bg-danger, .bg-danger *,
@@ -219,8 +242,15 @@
         }
 
         .badge.bg-warning,
-        .btn-warning {
-            color: #161326 !important;
+        .badge.bg-warning *,
+        .btn-warning,
+        .btn-warning * {
+            color: var(--ink-dark) !important;
+        }
+
+        /* 5. Forzar texto oscuro en elementos marcados explícitamente con text-dark */
+        .text-dark {
+            color: var(--ink-dark) !important;
         }
     </style>
 </head>
