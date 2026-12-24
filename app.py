@@ -1178,7 +1178,7 @@ def transferir_masivo_ranked():
             descripcion = " | ".join(partes_desc)
 
             cursor.execute(
-                "INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'En Venta', ?)",
+                "INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'Por Vender', ?)",
                 (c['usuario_cuenta'], rango, precio, descripcion)
             )
             cursor.execute("DELETE FROM cuentas_ranked WHERE id = ?", (cuenta_id,))
@@ -1745,7 +1745,7 @@ def transferir_masivo_ranked_gero():
             descripcion = " | ".join(partes_desc)
 
             cursor.execute(
-                "INSERT INTO cuentas_venta_gero (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'En Venta', ?)",
+                "INSERT INTO cuentas_venta_gero (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'Por Vender', ?)",
                 (c['usuario_cuenta'], rango, precio, descripcion)
             )
             cursor.execute("DELETE FROM cuentas_ranked_gero WHERE id = ?", (cuenta_id,))
@@ -2054,7 +2054,7 @@ def enviar_cuenta_ic_a_venta_milcao(id):
         cursor.execute(
             """
             INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
-            VALUES (?, ?, ?, 'En Venta', ?)
+            VALUES (?, ?, ?, 'Por Vender', ?)
             """,
             (cuenta['usuario_cuenta'], rango, precio, descripcion)
         )
@@ -2110,7 +2110,7 @@ def enviar_masivo_ic_a_venta_milcao():
             cursor.execute(
                 """
                 INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
-                VALUES (?, ?, ?, 'En Venta', ?)
+                VALUES (?, ?, ?, 'Por Vender', ?)
                 """,
                 (cuenta['usuario_cuenta'], rango_general, precio, descripcion)
             )
@@ -2169,7 +2169,7 @@ def cuentas_vender_milcao():
             titulo = (request.form.get('titulo') or '').strip()
             rango = (request.form.get('rango') or '').strip()
             precio = _parse_precio(request.form.get('precio'), 0.0)
-            estado = request.form.get('estado', 'En Venta')
+            estado = request.form.get('estado', 'Por Vender')
             descripcion = (request.form.get('descripcion') or '').strip()
 
             cursor.execute(
@@ -2185,11 +2185,18 @@ def cuentas_vender_milcao():
 
         cursor.execute('SELECT * FROM cuentas_venta_milcao ORDER BY fecha_publicacion DESC')
         cuentas = cursor.fetchall()
-        total_milcao = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
+        saldo_pendiente = sum(
+            float(c['precio'] or 0.0) for c in cuentas if c['estado'] in ('Por Vender', 'Publicada')
+        )
+        total_vendido = sum(
+            float(c['precio'] or 0.0) for c in cuentas if c['estado'] == 'Vendida'
+        )
         return render_template(
             'cuentas_vender_milcao.html',
             cuentas=cuentas,
-            total_milcao=total_milcao
+            total_milcao=saldo_pendiente,
+            saldo_pendiente=saldo_pendiente,
+            total_vendido=total_vendido,
         )
     finally:
         cursor.close()
@@ -2200,7 +2207,7 @@ def cuentas_vender_milcao():
 @permiso_ic_required
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_venta_milcao(id):
-    nuevo_estado = request.form.get('estado', 'En Venta')
+    nuevo_estado = request.form.get('estado', 'Por Vender')
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
@@ -2253,7 +2260,7 @@ def cuentas_vender():
             titulo = request.form.get('titulo')
             rango = request.form.get('rango')
             precio = _parse_precio(request.form.get('precio'), 0.0)
-            estado = request.form.get('estado', 'En Venta')
+            estado = request.form.get('estado', 'Por Vender')
             descripcion = request.form.get('descripcion', '')
 
             cursor.execute(
@@ -2267,15 +2274,23 @@ def cuentas_vender():
         cursor.execute('SELECT * FROM cuentas_venta ORDER BY fecha_publicacion DESC')
         cuentas = cursor.fetchall()
 
-        total_cuentas_venta = sum(float(c['precio'] or 0.0) for c in cuentas)
-        mitad_cada_uno = total_cuentas_venta / 2.0
+        saldo_pendiente = sum(
+            float(c['precio'] or 0.0) for c in cuentas if c['estado'] in ('Por Vender', 'Publicada')
+        )
+        total_vendido = sum(
+            float(c['precio'] or 0.0) for c in cuentas if c['estado'] == 'Vendida'
+        )
+        mitad_pendiente = saldo_pendiente / 2.0
+        mitad_vendido = total_vendido / 2.0
 
         return render_template(
             'cuentas_vender.html',
             cuentas=cuentas,
             puede_crear=puede_crear,
-            total_cuentas_venta=total_cuentas_venta,
-            mitad_cada_uno=mitad_cada_uno,
+            saldo_pendiente=saldo_pendiente,
+            total_vendido=total_vendido,
+            mitad_pendiente=mitad_pendiente,
+            mitad_vendido=mitad_vendido,
         )
     finally:
         cursor.close()
@@ -2293,7 +2308,7 @@ def editar_cuenta_venta(id):
     titulo = (request.form.get('titulo') or '').strip()
     rango = (request.form.get('rango') or '').strip()
     precio_raw = (request.form.get('precio') or '0').replace(',', '.').strip()
-    estado = (request.form.get('estado') or 'En Venta').strip()
+    estado = (request.form.get('estado') or 'Por Vender').strip()
     descripcion = (request.form.get('descripcion') or '').strip()
 
     try:
@@ -2325,7 +2340,7 @@ def editar_cuenta_venta(id):
 @bloquear_si_es_gero
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_venta(id):
-    nuevo_estado = request.form.get('estado')
+    nuevo_estado = request.form.get('estado', 'Por Vender')
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
@@ -2368,7 +2383,7 @@ def cuentas_vender_gero():
             titulo = request.form.get('titulo')
             rango = request.form.get('rango')
             precio = _parse_precio(request.form.get('precio'), 0.0)
-            estado = request.form.get('estado', 'En Venta')
+            estado = request.form.get('estado', 'Por Vender')
             descripcion = request.form.get('descripcion', '')
 
             cursor.execute(
@@ -2381,8 +2396,18 @@ def cuentas_vender_gero():
 
         cursor.execute('SELECT * FROM cuentas_venta_gero ORDER BY fecha_publicacion DESC')
         cuentas = cursor.fetchall()
-        total_cuentas = sum(float(c['precio'] or 0.0) for c in cuentas)
-        return render_template('cuentas_vender_gero.html', cuentas=cuentas, total_cuentas=total_cuentas)
+        saldo_pendiente = sum(
+            float(c['precio'] or 0.0) for c in cuentas if c['estado'] in ('Por Vender', 'Publicada')
+        )
+        total_vendido = sum(
+            float(c['precio'] or 0.0) for c in cuentas if c['estado'] == 'Vendida'
+        )
+        return render_template(
+            'cuentas_vender_gero.html',
+            cuentas=cuentas,
+            saldo_pendiente=saldo_pendiente,
+            total_vendido=total_vendido,
+        )
     finally:
         cursor.close()
         conexion.close()
@@ -2393,7 +2418,7 @@ def cuentas_vender_gero():
 def cambiar_estado_cuenta_venta_gero(id):
     if usuario_actual_nombre() != 'gero':
         return redirect(url_for('dashboard'))
-    nuevo_estado = request.form.get('estado')
+    nuevo_estado = request.form.get('estado', 'Por Vender')
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
@@ -2515,7 +2540,7 @@ def inicializar_base_datos():
                 titulo TEXT NOT NULL,
                 rango TEXT NOT NULL,
                 precio REAL NOT NULL,
-                estado TEXT DEFAULT 'En Venta',
+                estado TEXT DEFAULT 'Por Vender',
                 descripcion TEXT,
                 fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
@@ -2571,7 +2596,7 @@ def inicializar_base_datos():
                 titulo TEXT NOT NULL,
                 rango TEXT NOT NULL,
                 precio REAL NOT NULL,
-                estado TEXT DEFAULT 'En Venta',
+                estado TEXT DEFAULT 'Por Vender',
                 descripcion TEXT,
                 fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
@@ -2582,7 +2607,7 @@ def inicializar_base_datos():
                 titulo TEXT NOT NULL,
                 rango TEXT NOT NULL,
                 precio REAL NOT NULL,
-                estado TEXT DEFAULT 'En Venta',
+                estado TEXT DEFAULT 'Por Vender',
                 descripcion TEXT,
                 fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
@@ -2643,6 +2668,10 @@ def inicializar_base_datos():
         cols_ic = [col['name'] for col in cursor.fetchall()]
         if 'es_problema' not in cols_ic:
             cursor.execute("ALTER TABLE correos_inbox_comprados ADD COLUMN es_problema INTEGER DEFAULT 0")
+
+        cursor.execute("UPDATE cuentas_venta SET estado = 'Por Vender' WHERE estado = 'En Venta'")
+        cursor.execute("UPDATE cuentas_venta_milcao SET estado = 'Por Vender' WHERE estado = 'En Venta'")
+        cursor.execute("UPDATE cuentas_venta_gero SET estado = 'Por Vender' WHERE estado = 'En Venta'")
 
         usuarios_lista = [
             {'u': 'krefard', 'p': 'krefard123', 'n': 'Administrador Krefard', 'a': 1},
