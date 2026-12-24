@@ -86,35 +86,57 @@
     .milcao-banner-general {
         background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
     }
-    .milcao-nav-item {
+    .milcao-section-card .milcao-nav-item {
         display: flex;
         align-items: center;
         justify-content: space-between;
         padding: 11px 14px;
         border-radius: 14px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        color: #0f172a;
-        font-weight: 600;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        font-weight: 700;
         text-decoration: none;
         transition: all 0.15s ease;
     }
-    .milcao-nav-item:hover {
-        background: #eef2ff;
-        border-color: #93c5fd;
-        color: #0f172a;
+    .milcao-section-card .milcao-nav-item:hover {
         transform: translateX(3px);
+        filter: brightness(1.08);
     }
-    .milcao-nav-item.is-featured {
-        background: linear-gradient(135deg, #059669 0%, #10b981 100%);
-        border-color: transparent;
-        color: #ffffff;
+    .milcao-section-card .nav-rojo {
+        background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+        color: #ffffff !important;
     }
-    .milcao-nav-item.is-featured:hover {
-        color: #ffffff;
-        filter: brightness(1.05);
+    .milcao-section-card .nav-rojo * { color: #ffffff !important; }
+    .milcao-section-card .nav-verde-oscuro {
+        background: linear-gradient(135deg, #065f46 0%, #064e3b 100%) !important;
+        color: #ffffff !important;
     }
-    .milcao-nav-icon {
+    .milcao-section-card .nav-verde-oscuro * { color: #ffffff !important; }
+    .milcao-section-card .nav-amarillo {
+        background: linear-gradient(135deg, #facc15 0%, #eab308 100%) !important;
+        color: #0f172a !important;
+    }
+    .milcao-section-card .nav-amarillo * { color: #0f172a !important; }
+    .milcao-section-card .nav-verde {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+        color: #ffffff !important;
+    }
+    .milcao-section-card .nav-verde * { color: #ffffff !important; }
+    .milcao-section-card .nav-gris {
+        background: linear-gradient(135deg, #64748b 0%, #475569 100%) !important;
+        color: #ffffff !important;
+    }
+    .milcao-section-card .nav-gris * { color: #ffffff !important; }
+    .milcao-section-card .nav-cyan {
+        background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%) !important;
+        color: #ffffff !important;
+    }
+    .milcao-section-card .nav-cyan * { color: #ffffff !important; }
+    .milcao-section-card .nav-azul {
+        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+        color: #ffffff !important;
+    }
+    .milcao-section-card .nav-azul * { color: #ffffff !important; }
+    .milcao-section-card .milcao-nav-icon {
         width: 32px;
         height: 32px;
         border-radius: 10px;
@@ -124,17 +146,10 @@
         font-size: 0.9rem;
         margin-right: 10px;
         flex-shrink: 0;
+        background: rgba(255, 255, 255, 0.2) !important;
     }
-    .milcao-section-card .milcao-nav-item:not(.is-featured) {
-        background: #f8fafc !important;
-        color: #0f172a !important;
-    }
-    .milcao-section-card .milcao-nav-item:not(.is-featured) .text-muted {
-        color: #475569 !important;
-    }
-    .milcao-section-card .milcao-nav-item.is-featured,
-    .milcao-section-card .milcao-nav-item.is-featured * {
-        color: #ffffff !important;
+    .milcao-section-card .nav-amarillo .milcao-nav-icon {
+        background: rgba(15, 23, 42, 0.14) !important;
     }
 </style>
 
@@ -550,23 +565,19 @@
                     </span>
                 </a>
                 <div class="p-3 d-flex flex-column gap-2 flex-grow-1 justify-content-start">
-                    <a href="{{ url_for('correos_gero') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('correos_gero') }}" class="milcao-nav-item nav-rojo">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-danger bg-opacity-10 text-danger">
-                                <i class="fas fa-inbox"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-inbox"></i></span>
                             Correos Gero
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
-                    <a href="{{ url_for('cuentas_ranked_gero') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('cuentas_ranked_gero') }}" class="milcao-nav-item nav-amarillo">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-warning bg-opacity-25 text-dark">
-                                <i class="fas fa-gamepad"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-gamepad"></i></span>
                             Cuentas Ranked Gero
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
                 </div>
             </div>
@@ -584,29 +595,23 @@
                     </span>
                 </a>
                 <div class="p-3 d-flex flex-column gap-2 flex-grow-1 justify-content-start">
-                    <a href="{{ url_for('correos_inbox_comprados') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('correos_inbox_comprados') }}" class="milcao-nav-item nav-verde-oscuro">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-success bg-opacity-10 text-success">
-                                <i class="fas fa-box-open"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-box-open"></i></span>
                             Correos Inbox Comprados
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
-                    <a href="{{ url_for('cuentas_ranked_ic') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('cuentas_ranked_ic') }}" class="milcao-nav-item nav-amarillo">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-warning bg-opacity-25 text-dark">
-                                <i class="fas fa-shield-alt"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-shield-alt"></i></span>
                             Cuentas Ranked IC
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
-                    <a href="{{ url_for('cuentas_vender_milcao') }}" class="milcao-nav-item is-featured">
+                    <a href="{{ url_for('cuentas_vender_milcao') }}" class="milcao-nav-item nav-verde">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-white bg-opacity-25 text-white">
-                                <i class="fas fa-tags"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-tags"></i></span>
                             Cuentas para Vender (Milcao)
                         </span>
                         <i class="fas fa-chevron-right small"></i>
@@ -627,50 +632,40 @@
                     </span>
                 </a>
                 <div class="p-3 d-flex flex-column gap-2 flex-grow-1 justify-content-start">
-                    <a href="{{ url_for('correos_inbox') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('correos_inbox') }}" class="milcao-nav-item nav-rojo">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-danger bg-opacity-10 text-danger">
-                                <i class="fas fa-envelope"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-envelope"></i></span>
                             Correos Inbox
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
-                    <a href="{{ url_for('cuentas_ranked_ready') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('cuentas_ranked_ready') }}" class="milcao-nav-item nav-amarillo">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-warning bg-opacity-25 text-dark">
-                                <i class="fas fa-gamepad"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-gamepad"></i></span>
                             Cuentas Ranked Ready
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
-                    <a href="{{ url_for('cuentas_vender') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('cuentas_vender') }}" class="milcao-nav-item nav-gris">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-secondary bg-opacity-10 text-secondary">
-                                <i class="fas fa-shopping-cart"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-shopping-cart"></i></span>
                             Cuentas para Vender
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
-                    <a href="{{ url_for('todos_boosteos') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('todos_boosteos') }}" class="milcao-nav-item nav-cyan">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-info bg-opacity-10 text-info">
-                                <i class="fas fa-list-alt"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-list-alt"></i></span>
                             Todos los Boosteos
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
-                    <a href="{{ url_for('mis_boosteos') }}" class="milcao-nav-item">
+                    <a href="{{ url_for('mis_boosteos') }}" class="milcao-nav-item nav-azul">
                         <span class="d-flex align-items-center">
-                            <span class="milcao-nav-icon bg-primary bg-opacity-10 text-primary">
-                                <i class="fas fa-check-circle"></i>
-                            </span>
+                            <span class="milcao-nav-icon"><i class="fas fa-check-circle"></i></span>
                             Mis Boosteos
                         </span>
-                        <i class="fas fa-chevron-right text-muted small"></i>
+                        <i class="fas fa-chevron-right small"></i>
                     </a>
                 </div>
             </div>
