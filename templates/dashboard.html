@@ -291,37 +291,37 @@
             </div>
             <div class="row g-3">
                 <div class="{% if es_milcao %}col-md-3{% else %}col-md-4{% endif %}">
-                    <div class="p-3 rounded-3 h-100 dinero-verde">
-                        <small class="d-block fw-bold">Boosteo</small>
-                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3 h-100 text-white" style="background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%); border: 1px solid rgba(147, 197, 253, 0.45); box-shadow: 0 6px 18px rgba(59, 130, 246, 0.25);">
+                        <small class="d-block fw-semibold" style="color: #dbeafe;">Boosteo</small>
+                        <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(ganancia_boosteos|default(0.0)) }}</h4>
                     </div>
                 </div>
                 {% if es_milcao %}
                 <div class="col-md-3">
-                    <div class="p-3 rounded-3 h-100 dinero-verde">
-                        <small class="d-block fw-bold">Cuentas Vendidas (50/50)</small>
-                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_cuentas_50_50|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3 h-100 text-white" style="background: linear-gradient(135deg, #8b5cf6 0%, #c026d3 100%); border: 1px solid rgba(232, 121, 249, 0.45); box-shadow: 0 6px 18px rgba(139, 92, 246, 0.25);">
+                        <small class="d-block fw-semibold" style="color: #f3e8ff;">Cuentas Vendidas (50/50)</small>
+                        <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(ganancia_cuentas_50_50|default(0.0)) }}</h4>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <div class="p-3 rounded-3 h-100 dinero-verde">
-                        <small class="d-block fw-bold">Cuentas Vendidas (Solo Milcao)</small>
-                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_cuentas_milcao|default(0.0)) }}</h4>
-                        <small class="d-block mt-1">Ranked IC vendidas: ${{ "%.2f"|format(ganancia_ranked_ic|default(0.0)) }}</small>
+                    <div class="p-3 rounded-3 h-100 text-white" style="background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%); border: 1px solid rgba(253, 224, 71, 0.45); box-shadow: 0 6px 18px rgba(245, 158, 11, 0.25);">
+                        <small class="d-block fw-semibold" style="color: #fef3c7;">Cuentas Vendidas (Solo Milcao)</small>
+                        <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(ganancia_cuentas_milcao|default(0.0)) }}</h4>
+                        <small class="d-block mt-1" style="color: #fffbeb; opacity: 0.9;">Ranked IC vendidas: ${{ "%.2f"|format(ganancia_ranked_ic|default(0.0)) }}</small>
                     </div>
                 </div>
                 {% else %}
                 <div class="col-md-4">
-                    <div class="p-3 rounded-3 h-100 dinero-verde">
-                        <small class="d-block fw-bold">Cuentas Vendidas</small>
-                        <h4 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
+                    <div class="p-3 rounded-3 h-100 text-white" style="background: linear-gradient(135deg, #8b5cf6 0%, #c026d3 100%); border: 1px solid rgba(232, 121, 249, 0.45); box-shadow: 0 6px 18px rgba(139, 92, 246, 0.25);">
+                        <small class="d-block fw-semibold" style="color: #f3e8ff;">Cuentas Vendidas</small>
+                        <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(ganancia_cuentas_vendidas|default(0.0)) }}</h4>
                     </div>
                 </div>
                 {% endif %}
                 <div class="{% if es_milcao %}col-md-3{% else %}col-md-4{% endif %}">
                     <a href="{{ url_for('historial_ganancias') }}" class="text-decoration-none d-block h-100">
-                        <div class="p-3 rounded-3 text-white h-100" style="background: linear-gradient(135deg, #047857 0%, #065f46 100%);">
-                            <small class="d-block fw-semibold text-white-50">Total Ganado</small>
+                        <div class="p-3 rounded-3 text-white h-100" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: 1px solid #6ee7b7; box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);">
+                            <small class="d-block fw-semibold" style="color: #d1fae5;">Total Ganado</small>
                             <h4 class="fw-bold mb-0 text-white">${{ "%.2f"|format(total_ganado|default(0.0)) }}</h4>
                         </div>
                     </a>
