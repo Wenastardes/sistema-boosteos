@@ -59,6 +59,55 @@ def usuario_actual_nombre():
 def es_admin_o_krefard():
     return bool(session.get('es_admin')) or usuario_actual_nombre() in ('krefard', 'admin')
 
+def resolver_usuario_objetivo(cursor, permitir_query=False):
+    username = usuario_actual_nombre()
+    es_admin_vista = es_admin_o_krefard()
+    usuarios_lista = []
+    usuario_inspeccionado = None
+    target_user_id = session['user_id']
+    target_username = username
+
+    if not es_admin_vista:
+        return target_user_id, target_username, None, usuarios_lista
+
+    cursor.execute("SELECT id, nombre_usuario, nombre_completo FROM usuarios ORDER BY id ASC")
+    usuarios_lista = cursor.fetchall()
+
+    if permitir_query:
+        if 'limpiar_usuario' in request.args:
+            session.pop('ver_usuario_id', None)
+            session.pop('ver_usuario_nombre', None)
+            ver_usuario = ''
+        elif 'ver_usuario' in request.args:
+            ver_usuario = (request.args.get('ver_usuario') or '').strip().lower()
+            if not ver_usuario:
+                session.pop('ver_usuario_id', None)
+                session.pop('ver_usuario_nombre', None)
+            else:
+                encontrado = next(
+                    (u for u in usuarios_lista if (u['nombre_usuario'] or '').strip().lower() == ver_usuario),
+                    None
+                )
+                if encontrado:
+                    session['ver_usuario_id'] = encontrado['id']
+                    session['ver_usuario_nombre'] = (encontrado['nombre_usuario'] or '').strip().lower()
+                else:
+                    ver_usuario = (session.get('ver_usuario_nombre') or '').strip().lower()
+        else:
+            ver_usuario = (session.get('ver_usuario_nombre') or '').strip().lower()
+    else:
+        ver_usuario = (session.get('ver_usuario_nombre') or '').strip().lower()
+
+    if ver_usuario:
+        for u in usuarios_lista:
+            if (u['nombre_usuario'] or '').strip().lower() == ver_usuario:
+                usuario_inspeccionado = u
+                target_user_id = u['id']
+                target_username = (u['nombre_usuario'] or '').strip().lower()
+                break
+
+    return target_user_id, target_username, usuario_inspeccionado, usuarios_lista
+
 def es_solo_correos_inbox():
     return usuario_actual_nombre() == 'xhariz'
 
@@ -371,22 +420,9 @@ def dashboard():
         username = usuario_actual_nombre()
         es_admin_vista = es_admin_o_krefard()
 
-        usuarios_lista = []
-        usuario_inspeccionado = None
-        target_user_id = session['user_id']
-        target_username = username
-
-        if es_admin_vista:
-            cursor.execute("SELECT id, nombre_usuario, nombre_completo FROM usuarios ORDER BY id ASC")
-            usuarios_lista = cursor.fetchall()
-            ver_usuario = (request.args.get('ver_usuario') or '').strip().lower()
-            if ver_usuario:
-                for u in usuarios_lista:
-                    if (u['nombre_usuario'] or '').strip().lower() == ver_usuario:
-                        usuario_inspeccionado = u
-                        target_user_id = u['id']
-                        target_username = (u['nombre_usuario'] or '').strip().lower()
-                        break
+        target_user_id, target_username, usuario_inspeccionado, usuarios_lista = resolver_usuario_objetivo(
+            cursor, permitir_query=True
+        )
 
         es_gero = (target_username == 'gero')
         es_milcao = (target_username == 'milcao')
@@ -698,8 +734,8 @@ def historial_ganancias():
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
-        username = usuario_actual_nombre()
-        resumen = calcular_resumen_ganancias(cursor, session['user_id'], username)
+        target_user_id, target_username, usuario_inspeccionado, _ = resolver_usuario_objetivo(cursor)
+        resumen = calcular_resumen_ganancias(cursor, target_user_id, target_username)
 
         cursor.execute(
             """
@@ -708,7 +744,7 @@ def historial_ganancias():
             WHERE usuario_id = ?
             ORDER BY fecha_registro DESC
             """,
-            (session['user_id'],)
+            (target_user_id,)
         )
         boosteos_lista = cursor.fetchall()
 
@@ -739,7 +775,7 @@ def historial_ganancias():
             WHERE usuario_destino = ?
             ORDER BY fecha_transferencia DESC
             """,
-            (username,)
+            (target_username,)
         )
         transferencias_lista = cursor.fetchall()
 
@@ -750,7 +786,7 @@ def historial_ganancias():
             WHERE usuario_id = ?
             ORDER BY fecha_retiro DESC
             """,
-            (session['user_id'],)
+            (target_user_id,)
         )
         retiros_lista = cursor.fetchall()
 
@@ -763,7 +799,8 @@ def historial_ganancias():
             cuentas_vendidas_milcao=cuentas_vendidas_milcao,
             transferencias=transferencias_lista,
             retiros=retiros_lista,
-            username=username,
+            username=target_username,
+            usuario_inspeccionado=usuario_inspeccionado,
         )
     finally:
         cursor.close()
@@ -791,8 +828,8 @@ def retirar_ganancias():
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
-        username = usuario_actual_nombre()
-        resumen = calcular_resumen_ganancias(cursor, session['user_id'], username)
+        target_user_id, target_username, _, _ = resolver_usuario_objetivo(cursor)
+        resumen = calcular_resumen_ganancias(cursor, target_user_id, target_username)
 
         usar_b = 'boosteos' in fuentes
         usar_c = 'cuentas_vendidas' in fuentes
@@ -834,11 +871,11 @@ def retirar_ganancias():
             INSERT INTO retiros_ganancias (usuario_id, monto_total, descuento_boosteos, descuento_cuentas, fuentes)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (session['user_id'], monto_real, desc_b, desc_c, fuentes_texto)
+            (target_user_id, monto_real, desc_b, desc_c, fuentes_texto)
         )
         conexion.commit()
         flash(
-            f'Retiro de ${monto_real:.2f} registrado (Boosteos: -${desc_b:.2f} | Cuentas Vendidas: -${desc_c:.2f})',
+            f'Retiro de ${monto_real:.2f} registrado para {target_username} (Boosteos: -${desc_b:.2f} | Cuentas Vendidas: -${desc_c:.2f})',
             'success'
         )
         return redirect(url_for('historial_ganancias'))
@@ -953,10 +990,17 @@ def mis_boosteos():
     conexion = crear_conexion()
     cursor = conexion.cursor()
     try:
-        cursor.execute('SELECT * FROM boosteos WHERE usuario_id = ? ORDER BY fecha_registro DESC', (session['user_id'],))
+        target_user_id, target_username, usuario_inspeccionado, _ = resolver_usuario_objetivo(cursor)
+        cursor.execute('SELECT * FROM boosteos WHERE usuario_id = ? ORDER BY fecha_registro DESC', (target_user_id,))
         boosteos = cursor.fetchall()
         total = sum(float(b['precio']) for b in boosteos)
-        return render_template('mis_boosteos.html', boosteos=boosteos, total=total)
+        return render_template(
+            'mis_boosteos.html',
+            boosteos=boosteos,
+            total=total,
+            username=target_username,
+            usuario_inspeccionado=usuario_inspeccionado,
+        )
     finally:
         cursor.close()
         conexion.close()

@@ -191,7 +191,7 @@
                 </select>
                 <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">Filtrar</button>
                 {% if usuario_inspeccionado %}
-                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Limpiar</a>
+                <a href="{{ url_for('dashboard', limpiar_usuario=1) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Limpiar</a>
                 {% endif %}
             </form>
         </div>
