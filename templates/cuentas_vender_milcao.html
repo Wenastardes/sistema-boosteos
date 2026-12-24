@@ -52,7 +52,8 @@
                 <div class="col-md-2">
                     <label class="form-label small fw-semibold">Estado</label>
                     <select name="estado" class="form-select">
-                        <option value="En Venta">En Venta</option>
+                        <option value="En Venta" selected>En Venta</option>
+                        <option value="Publicada">Publicada</option>
                         <option value="Reservada">Reservada</option>
                         <option value="Vendida">Vendida</option>
                     </select>
@@ -93,8 +94,9 @@
                         <td class="fw-bold text-success">${{ "%.2f"|format(c['precio']|float) }}</td>
                         <td>
                             <form method="POST" action="{{ url_for('cambiar_estado_cuenta_venta_milcao', id=c['id']) }}" class="d-inline">
-                                <select name="estado" class="form-select form-select-sm" onchange="this.form.submit()">
+                                <select name="estado" class="form-select form-select-sm fw-semibold {% if c['estado'] == 'En Venta' %}bg-warning text-dark border-warning{% elif c['estado'] == 'Publicada' %}bg-info text-dark border-info{% elif c['estado'] == 'Vendida' %}bg-success text-white border-success{% else %}bg-secondary text-white border-secondary{% endif %}" onchange="this.form.submit()">
                                     <option value="En Venta" {% if c['estado'] == 'En Venta' %}selected{% endif %}>En Venta</option>
+                                    <option value="Publicada" {% if c['estado'] == 'Publicada' %}selected{% endif %}>Publicada</option>
                                     <option value="Reservada" {% if c['estado'] == 'Reservada' %}selected{% endif %}>Reservada</option>
                                     <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
                                 </select>

@@ -45,6 +45,7 @@
                         <label class="form-label">Estado</label>
                         <select name="estado" class="form-select">
                             <option value="En Venta" selected>En Venta</option>
+                            <option value="Publicada">Publicada</option>
                             <option value="Vendida">Vendida</option>
                             <option value="No Vender">No Vender</option>
                         </select>
@@ -81,8 +82,9 @@
                             <td class="text-success fw-bold">${{ "%.2f"|format(c.precio|float) }}</td>
                             <td>
                                 <form method="POST" action="{{ url_for('cambiar_estado_cuenta_venta_gero', id=c.id) }}">
-                                    <select name="estado" class="form-select form-select-sm fw-semibold {% if c.estado == 'En Venta' %}bg-warning text-dark border-warning{% elif c.estado == 'Vendida' %}bg-success text-white border-success{% else %}bg-secondary text-white border-secondary{% endif %}" onchange="this.form.submit()">
+                                    <select name="estado" class="form-select form-select-sm fw-semibold {% if c.estado == 'En Venta' %}bg-warning text-dark border-warning{% elif c.estado == 'Publicada' %}bg-info text-dark border-info{% elif c.estado == 'Vendida' %}bg-success text-white border-success{% else %}bg-secondary text-white border-secondary{% endif %}" onchange="this.form.submit()">
                                         <option value="En Venta" {% if c.estado == 'En Venta' %}selected{% endif %}>En Venta</option>
+                                        <option value="Publicada" {% if c.estado == 'Publicada' %}selected{% endif %}>Publicada</option>
                                         <option value="Vendida" {% if c.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
                                         <option value="No Vender" {% if c.estado == 'No Vender' %}selected{% endif %}>No Vender</option>
                                     </select>
