@@ -3,6 +3,7 @@ import sqlite3
 import hashlib
 import re
 import traceback
+from types import SimpleNamespace
 from datetime import timedelta
 from functools import wraps
 import os
@@ -186,8 +187,6 @@ def calcular_conteos_por_usuario(filas, campo_nota, usuarios_conocidos):
         resultado.append((u, cnt))
     return resultado
 
-from types import SimpleNamespace
-
 def cargar_secciones_custom(cursor, username):
     """Carga las secciones personalizadas creadas desde el panel admin."""
     try:
@@ -328,6 +327,27 @@ def _contar_tabla(cursor, tabla):
         return int(row['total'] or 0) if row else 0
     except Exception:
         return 0
+
+def _limpiar_notas_ranked_ic(notas):
+    """Elimina metadatos de origen/movimiento en Cuentas Ranked IC conservando notas reales."""
+    desc = (notas or '').strip()
+    if not desc:
+        return ''
+    partes_limpias = []
+    for parte in desc.split(' | '):
+        p = parte.strip()
+        if not p:
+            continue
+        p_low = p.lower()
+        if (
+            p_low.startswith('origen:')
+            or p_low.startswith('proveedor:')
+            or p_low.startswith('comprado por:')
+            or p_low.startswith('movido por:')
+        ):
+            continue
+        partes_limpias.append(p)
+    return ' | '.join(partes_limpias)
 
 def _extraer_pass_y_notas_venta(titulo, password_actual, descripcion):
     desc = (descripcion or '').strip()
@@ -2124,7 +2144,6 @@ def editar_nota_correo_comprado(id):
 def enviar_correo_comprado_ranked_ic(id):
     precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
     nota_extra = (request.form.get('notas') or '').strip()
-    usuario_actual = session.get('username', 'milcao')
 
     conexion = crear_conexion()
     if not conexion:
@@ -2138,12 +2157,12 @@ def enviar_correo_comprado_ranked_ic(id):
             flash('El correo comprado no existe', 'error')
             return redirect(url_for('correos_inbox_comprados'))
 
-        partes_nota = [f"Origen: Inbox Comprados ({correo_obj['proveedor'] or 'inbox.eu'})"]
-        if correo_obj['notas']:
-            partes_nota.append(correo_obj['notas'].strip())
+        partes_nota = []
+        nota_base = _limpiar_notas_ranked_ic(correo_obj['notas'])
+        if nota_base:
+            partes_nota.append(nota_base)
         if nota_extra:
             partes_nota.append(nota_extra)
-        partes_nota.append(f"Movido por: {usuario_actual}")
         notas_finales = " | ".join(partes_nota)
 
         cursor.execute(
@@ -2169,7 +2188,6 @@ def enviar_masivo_comprados_ranked_ic():
     ids_seleccionados = request.form.getlist('seleccionados')
     precio_general = _parse_precio(request.form.get('precio_general'), 0.0)
     nota_extra = (request.form.get('notas_extra') or '').strip()
-    usuario_actual = session.get('username', 'milcao')
 
     if not ids_seleccionados:
         flash('No seleccionaste ningún correo comprado', 'error')
@@ -2188,12 +2206,12 @@ def enviar_masivo_comprados_ranked_ic():
             if not correo_obj:
                 continue
 
-            partes_nota = [f"Origen: Inbox Comprados ({correo_obj['proveedor'] or 'inbox.eu'})"]
-            if correo_obj['notas']:
-                partes_nota.append(correo_obj['notas'].strip())
+            partes_nota = []
+            nota_base = _limpiar_notas_ranked_ic(correo_obj['notas'])
+            if nota_base:
+                partes_nota.append(nota_base)
             if nota_extra:
                 partes_nota.append(nota_extra)
-            partes_nota.append(f"Movido por: {usuario_actual}")
             notas_finales = " | ".join(partes_nota)
 
             cursor.execute(
@@ -2248,7 +2266,7 @@ def cuentas_ranked_ic():
             password_cuenta = (request.form.get('password_cuenta') or '').strip()
             precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'No Usada')
-            notas = (request.form.get('notas') or '').strip() or f"Subido por: {session.get('username')}"
+            notas = _limpiar_notas_ranked_ic(request.form.get('notas'))
 
             cursor.execute(
                 """
@@ -2262,7 +2280,13 @@ def cuentas_ranked_ic():
             return redirect(url_for('cuentas_ranked_ic'))
 
         cursor.execute('SELECT * FROM cuentas_ranked_ic ORDER BY fecha_creacion DESC')
-        cuentas = cursor.fetchall()
+        cuentas_raw = cursor.fetchall()
+        cuentas = []
+        for c in cuentas_raw:
+            c_dict = dict(c)
+            c_dict['notas'] = _limpiar_notas_ranked_ic(c['notas'])
+            cuentas.append(c_dict)
+
         total_precio_activo = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
         return render_template(
             'cuentas_ranked_ic.html',
