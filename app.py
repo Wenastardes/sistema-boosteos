@@ -280,6 +280,37 @@ def _contar_tabla(cursor, tabla):
     row = cursor.fetchone()
     return int(row['total'] or 0) if row else 0
 
+def _extraer_pass_y_notas_venta(titulo, password_actual, descripcion):
+    desc = (descripcion or '').strip()
+    pwd = (password_actual or '').strip()
+
+    if not pwd and desc:
+        match = re.search(r'(?:^|\|\s*)Pass:\s*([^|]+)', desc, re.IGNORECASE)
+        if match:
+            pwd = match.group(1).strip()
+
+    partes_limpias = []
+    for parte in desc.split(' | '):
+        p = parte.strip()
+        if not p:
+            continue
+        p_low = p.lower()
+        if (
+            p_low.startswith('cuenta:')
+            or p_low.startswith('pass:')
+            or p_low.startswith('origen:')
+            or p_low.startswith('proveedor:')
+            or p_low.startswith('comprado por:')
+            or p_low.startswith('movido por:')
+        ):
+            continue
+        if titulo and p_low == titulo.strip().lower():
+            continue
+        partes_limpias.append(p)
+
+    notas_limpias = ' | '.join(partes_limpias)
+    return pwd, notas_limpias
+
 # ============================================================================
 # DECORADORES
 # ============================================================================
@@ -1050,6 +1081,7 @@ def todos_boosteos():
     finally:
         cursor.close()
         conexion.close()
+
 # ============================================================================
 # SECCIÓN 1: CUENTAS RANKED READY (GENERAL)
 # ============================================================================
@@ -2069,9 +2101,12 @@ def enviar_cuenta_ic_a_venta_milcao(id):
         precio_form = request.form.get('precio')
         precio = _parse_precio(precio_form, float(cuenta['precio'] or 0.0))
 
+        _, nota_base_limpia = _extraer_pass_y_notas_venta(
+            cuenta['usuario_cuenta'], cuenta['password_cuenta'], cuenta['notas']
+        )
         partes = []
-        if cuenta['notas']:
-            partes.append(cuenta['notas'].strip())
+        if nota_base_limpia:
+            partes.append(nota_base_limpia)
         if descripcion_extra:
             partes.append(descripcion_extra)
         descripcion = " | ".join(partes)
@@ -2123,7 +2158,9 @@ def enviar_masivo_ic_a_venta_milcao():
             else:
                 precio = float(cuenta['precio'] or 0.0)
 
-            descripcion = (cuenta['notas'] or '').strip()
+            _, descripcion = _extraer_pass_y_notas_venta(
+                cuenta['usuario_cuenta'], cuenta['password_cuenta'], cuenta['notas']
+            )
 
             cursor.execute(
                 """
@@ -2203,7 +2240,24 @@ def cuentas_vender_milcao():
             return redirect(url_for('cuentas_vender_milcao'))
 
         cursor.execute('SELECT * FROM cuentas_venta_milcao ORDER BY fecha_publicacion DESC')
-        cuentas = cursor.fetchall()
+        cuentas_raw = cursor.fetchall()
+        cuentas = []
+        for c in cuentas_raw:
+            pwd_limpia, notas_limpias = _extraer_pass_y_notas_venta(
+                c['titulo'], c['password_cuenta'], c['descripcion']
+            )
+            cuentas.append({
+                'id': c['id'],
+                'titulo': c['titulo'],
+                'password_cuenta': pwd_limpia,
+                'password_raw': c['password_cuenta'] or '',
+                'rango': c['rango'],
+                'precio': c['precio'],
+                'estado': c['estado'],
+                'descripcion': notas_limpias,
+                'descripcion_raw': c['descripcion'] or '',
+            })
+
         saldo_pendiente = sum(
             float(c['precio'] or 0.0) for c in cuentas if c['estado'] in ('Por Vender', 'Publicada')
         )
