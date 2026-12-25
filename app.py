@@ -94,7 +94,7 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
             ver_usuario = ''
         elif 'ver_usuario' in request.args:
             ver_usuario = (request.args.get('ver_usuario') or '').strip().lower()
-            if not ver_usuario or ver_usuario in ('admin', 'krefard', 'yo', 'propio', username):
+            if not ver_usuario or ver_usuario in ('yo', 'propio'):
                 limpiar_perspectiva_sesion()
                 ver_usuario = ''
             else:
@@ -103,12 +103,8 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
                     None
                 )
                 if encontrado:
-                    if int(encontrado['id']) == target_user_id and (encontrado['nombre_usuario'] or '').strip().lower() == username:
-                        limpiar_perspectiva_sesion()
-                        ver_usuario = ''
-                    else:
-                        session['ver_usuario_id'] = int(encontrado['id'])
-                        session['ver_usuario_nombre'] = (encontrado['nombre_usuario'] or '').strip().lower()
+                    session['ver_usuario_id'] = int(encontrado['id'])
+                    session['ver_usuario_nombre'] = (encontrado['nombre_usuario'] or '').strip().lower()
                 else:
                     limpiar_perspectiva_sesion()
                     ver_usuario = ''
@@ -119,15 +115,10 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
 
     if ver_usuario:
         for u in usuarios_lista:
-            u_nombre = (u['nombre_usuario'] or '').strip().lower()
-            if u_nombre == ver_usuario:
-                if int(u['id']) == target_user_id and u_nombre == username:
-                    limpiar_perspectiva_sesion()
-                    usuario_inspeccionado = None
-                else:
-                    usuario_inspeccionado = u
-                    target_user_id = int(u['id'])
-                    target_username = u_nombre
+            if (u['nombre_usuario'] or '').strip().lower() == ver_usuario:
+                usuario_inspeccionado = u
+                target_user_id = int(u['id'])
+                target_username = (u['nombre_usuario'] or '').strip().lower()
                 break
         else:
             limpiar_perspectiva_sesion()
