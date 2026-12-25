@@ -3,13 +3,42 @@
 {% block title %}Todos los Boosteos - Sistema de Boosteos{% endblock %}
 
 {% block content %}
-<div class="row mb-4">
+<div class="row mb-4 align-items-center">
     <div class="col">
-        <h1 class="text-white fw-bold">
+        <h1 class="text-white fw-bold mb-0">
             <i class="fas fa-chart-bar"></i> Todos los Boosteos
         </h1>
     </div>
 </div>
+
+{% if resumen_boosteadores %}
+<div class="card mb-4">
+    <div class="card-body">
+        <h6 class="text-muted text-uppercase fw-bold mb-3" style="letter-spacing: 0.5px;">
+            <i class="fas fa-users me-1"></i> Recuento por Boosteador
+        </h6>
+        <div class="row g-3">
+            {% for r in resumen_boosteadores %}
+            <div class="col-sm-6 col-lg-4">
+                <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50 d-flex justify-content-between align-items-center">
+                    <div>
+                        <span class="badge rounded-pill bg-dark border border-info text-info px-3 py-1">
+                            <i class="fas fa-user-check me-1"></i>{{ r.handle or r.nombre }}
+                        </span>
+                        <div class="small text-muted mt-1">
+                            {{ r.nombre }} · {{ r.cantidad }} boosteo{{ 's' if r.cantidad != 1 else '' }}
+                        </div>
+                    </div>
+                    <div class="text-end fw-bold fs-5 {% if r.total_monto|float < 0 %}text-danger{% else %}text-success{% endif %}">
+                        ${{ "%.2f"|format(r.total_monto|float) }}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <div class="card">
     <div class="card-body">
@@ -24,7 +53,7 @@
                 <thead>
                     <tr>
                         <th>ID</th>
-                        <th>Usuario</th>
+                        <th>Boosteador</th>
                         <th>Cliente</th>
                         <th>Precio</th>
                         <th>Rango</th>
@@ -39,7 +68,9 @@
                     <tr>
                         <td><span class="badge bg-primary">#{{ boost.id }}</span></td>
                         <td>
-                            <span class="badge bg-info text-dark">{{ boost.usuario }}</span>
+                            <span class="badge rounded-pill bg-dark border border-secondary text-light px-3 py-1">
+                                <i class="fas fa-user me-1 text-info"></i>{{ boost.usuario_handle or boost.usuario }}
+                            </span>
                         </td>
                         <td><strong>{{ boost.nombre_cliente }}</strong></td>
                         <td class="text-success fw-bold">${{ "%.2f"|format(boost.precio|float) }}</td>

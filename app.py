@@ -1015,18 +1015,41 @@ def todos_boosteos():
     try:
         cursor.execute(
             """
-            SELECT b.*, u.nombre_completo as usuario
-            FROM boosteos b JOIN usuarios u ON b.usuario_id = u.id
+            SELECT b.*, u.nombre_usuario as usuario_handle, u.nombre_completo as usuario
+            FROM boosteos b
+            JOIN usuarios u ON b.usuario_id = u.id
             ORDER BY b.fecha_registro DESC
             """
         )
         boosteos = cursor.fetchall()
         total = sum(float(b['precio']) for b in boosteos)
-        return render_template('todos_boosteos.html', boosteos=boosteos, total=total)
+
+        cursor.execute(
+            """
+            SELECT
+                u.id,
+                u.nombre_usuario as handle,
+                u.nombre_completo as nombre,
+                COUNT(b.id) as cantidad,
+                COALESCE(SUM(b.precio), 0) as total_monto
+            FROM usuarios u
+            INNER JOIN boosteos b ON b.usuario_id = u.id
+            GROUP BY u.id, u.nombre_usuario, u.nombre_completo
+            HAVING COUNT(b.id) > 0
+            ORDER BY total_monto DESC, cantidad DESC
+            """
+        )
+        resumen_boosteadores = cursor.fetchall()
+
+        return render_template(
+            'todos_boosteos.html',
+            boosteos=boosteos,
+            total=total,
+            resumen_boosteadores=resumen_boosteadores,
+        )
     finally:
         cursor.close()
         conexion.close()
-
 # ============================================================================
 # SECCIÓN 1: CUENTAS RANKED READY (GENERAL)
 # ============================================================================
