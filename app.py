@@ -186,6 +186,8 @@ def calcular_conteos_por_usuario(filas, campo_nota, usuarios_conocidos):
         resultado.append((u, cnt))
     return resultado
 
+from types import SimpleNamespace
+
 def cargar_secciones_custom(cursor, username):
     """Carga las secciones personalizadas creadas desde el panel admin."""
     try:
@@ -207,17 +209,17 @@ def cargar_secciones_custom(cursor, username):
             "SELECT * FROM secciones_custom_items WHERE seccion_id = ? ORDER BY id ASC",
             (s['id'],)
         )
-        items = cursor.fetchall()
-        resultado.append({
-            'id': s['id'],
-            'titulo': s['titulo'],
-            'descripcion': s['descripcion'] or '',
-            'color': s['color'] or 'primary',
-            'orden': s['orden'] or 0,
-            'visible_milcao': bool(s['visible_milcao']),
-            'visible_gero': bool(s['visible_gero']),
-            'items': items,
-        })
+        items = [dict(row) for row in cursor.fetchall()]
+        resultado.append(SimpleNamespace(
+            id=s['id'],
+            titulo=s['titulo'],
+            descripcion=s['descripcion'] or '',
+            color=s['color'] or 'primary',
+            orden=s['orden'] or 0,
+            visible_milcao=bool(s['visible_milcao']),
+            visible_gero=bool(s['visible_gero']),
+            items=items,
+        ))
     return resultado
 
 def _fetch_scalar_float(cursor, query, params=()):
