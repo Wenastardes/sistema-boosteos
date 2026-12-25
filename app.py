@@ -516,6 +516,7 @@ def dashboard():
         )
 
     cursor = conexion.cursor()
+    usuarios_fallback = []
     try:
         username = usuario_actual_nombre()
         es_admin_vista = es_admin_o_krefard()
@@ -523,6 +524,7 @@ def dashboard():
         target_user_id, target_username, usuario_inspeccionado, usuarios_lista = resolver_usuario_objetivo(
             cursor, permitir_query=True
         )
+        usuarios_fallback = usuarios_lista
 
         es_gero = (target_username == 'gero')
         es_milcao = (target_username == 'milcao')
@@ -557,13 +559,19 @@ def dashboard():
         print(f"Error en dashboard: {e}")
         traceback.print_exc()
         limpiar_perspectiva_sesion()
-        flash('Error al cargar el dashboard; revisa el Error log', 'error')
+        flash(f'Error al cargar el dashboard: {e}', 'error')
+        if not usuarios_fallback and es_admin_o_krefard():
+            try:
+                cursor.execute("SELECT id, nombre_usuario, nombre_completo, es_admin FROM usuarios ORDER BY id ASC")
+                usuarios_fallback = cursor.fetchall()
+            except Exception:
+                usuarios_fallback = []
         return render_template(
             'dashboard.html',
             es_gero=False,
             es_milcao=False,
             es_admin_vista=es_admin_o_krefard(),
-            usuarios_lista=[],
+            usuarios_lista=usuarios_fallback,
             usuario_inspeccionado=None,
             secciones_custom=[],
             puede_ver_gero=False,
