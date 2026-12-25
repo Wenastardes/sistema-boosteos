@@ -1170,7 +1170,7 @@ def transferir_masivo_ranked():
             if not c:
                 continue
             nota_base = (c['notas'] or '').strip()
-            partes_desc = [c['usuario_cuenta']]
+            partes_desc = []
             if usuario_opcional:
                 partes_desc.append(f"Usuario: {usuario_opcional}")
             if nota_base:
@@ -1178,8 +1178,11 @@ def transferir_masivo_ranked():
             descripcion = " | ".join(partes_desc)
 
             cursor.execute(
-                "INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'Por Vender', ?)",
-                (c['usuario_cuenta'], rango, precio, descripcion)
+                """
+                INSERT INTO cuentas_venta (titulo, password_cuenta, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, 'Por Vender', ?)
+                """,
+                (c['usuario_cuenta'], c['password_cuenta'] or '', rango, precio, descripcion)
             )
             cursor.execute("DELETE FROM cuentas_ranked WHERE id = ?", (cuenta_id,))
             contador += 1
@@ -1737,7 +1740,7 @@ def transferir_masivo_ranked_gero():
             if not c:
                 continue
             nota_base = (c['notas'] or '').strip()
-            partes_desc = [c['usuario_cuenta']]
+            partes_desc = []
             if usuario_opcional:
                 partes_desc.append(f"Usuario: {usuario_opcional}")
             if nota_base:
@@ -1745,8 +1748,11 @@ def transferir_masivo_ranked_gero():
             descripcion = " | ".join(partes_desc)
 
             cursor.execute(
-                "INSERT INTO cuentas_venta_gero (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, 'Por Vender', ?)",
-                (c['usuario_cuenta'], rango, precio, descripcion)
+                """
+                INSERT INTO cuentas_venta_gero (titulo, password_cuenta, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, 'Por Vender', ?)
+                """,
+                (c['usuario_cuenta'], c['password_cuenta'] or '', rango, precio, descripcion)
             )
             cursor.execute("DELETE FROM cuentas_ranked_gero WHERE id = ?", (cuenta_id,))
             contador += 1
@@ -2040,11 +2046,7 @@ def enviar_cuenta_ic_a_venta_milcao(id):
         precio_form = request.form.get('precio')
         precio = _parse_precio(precio_form, float(cuenta['precio'] or 0.0))
 
-        partes = [
-            f"Cuenta: {cuenta['usuario_cuenta']}",
-            f"Pass: {cuenta['password_cuenta']}",
-            "Origen: Ranked IC",
-        ]
+        partes = []
         if cuenta['notas']:
             partes.append(cuenta['notas'].strip())
         if descripcion_extra:
@@ -2053,10 +2055,10 @@ def enviar_cuenta_ic_a_venta_milcao(id):
 
         cursor.execute(
             """
-            INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
-            VALUES (?, ?, ?, 'Por Vender', ?)
+            INSERT INTO cuentas_venta_milcao (titulo, password_cuenta, rango, precio, estado, descripcion)
+            VALUES (?, ?, ?, ?, 'Por Vender', ?)
             """,
-            (cuenta['usuario_cuenta'], rango, precio, descripcion)
+            (cuenta['usuario_cuenta'], cuenta['password_cuenta'] or '', rango, precio, descripcion)
         )
         cursor.execute("DELETE FROM cuentas_ranked_ic WHERE id = ?", (id,))
         conexion.commit()
@@ -2098,21 +2100,14 @@ def enviar_masivo_ic_a_venta_milcao():
             else:
                 precio = float(cuenta['precio'] or 0.0)
 
-            partes = [
-                f"Cuenta: {cuenta['usuario_cuenta']}",
-                f"Pass: {cuenta['password_cuenta']}",
-                "Origen: Ranked IC",
-            ]
-            if cuenta['notas']:
-                partes.append(cuenta['notas'].strip())
-            descripcion = " | ".join(partes)
+            descripcion = (cuenta['notas'] or '').strip()
 
             cursor.execute(
                 """
-                INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
-                VALUES (?, ?, ?, 'Por Vender', ?)
+                INSERT INTO cuentas_venta_milcao (titulo, password_cuenta, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, 'Por Vender', ?)
                 """,
-                (cuenta['usuario_cuenta'], rango_general, precio, descripcion)
+                (cuenta['usuario_cuenta'], cuenta['password_cuenta'] or '', rango_general, precio, descripcion)
             )
             cursor.execute("DELETE FROM cuentas_ranked_ic WHERE id = ?", (cuenta_id,))
             contador += 1
@@ -2167,6 +2162,7 @@ def cuentas_vender_milcao():
     try:
         if request.method == 'POST':
             titulo = (request.form.get('titulo') or '').strip()
+            password_cuenta = (request.form.get('password_cuenta') or '').strip()
             rango = (request.form.get('rango') or '').strip()
             precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'Por Vender')
@@ -2174,10 +2170,10 @@ def cuentas_vender_milcao():
 
             cursor.execute(
                 """
-                INSERT INTO cuentas_venta_milcao (titulo, rango, precio, estado, descripcion)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO cuentas_venta_milcao (titulo, password_cuenta, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (titulo, rango, precio, estado, descripcion)
+                (titulo, password_cuenta, rango, precio, estado, descripcion)
             )
             conexion.commit()
             flash('Cuenta publicada en Ventas Milcao (100% para ti)', 'success')
@@ -2201,6 +2197,36 @@ def cuentas_vender_milcao():
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/cuentas-vender-milcao/editar/<int:id>', methods=['POST'])
+@login_required
+@permiso_ic_required
+@solo_correos_inbox_required
+def editar_cuenta_venta_milcao(id):
+    titulo = (request.form.get('titulo') or '').strip()
+    password_cuenta = (request.form.get('password_cuenta') or '').strip()
+    rango = (request.form.get('rango') or '').strip()
+    precio = _parse_precio(request.form.get('precio'), 0.0)
+    estado = request.form.get('estado', 'Por Vender')
+    descripcion = (request.form.get('descripcion') or '').strip()
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute(
+            """
+            UPDATE cuentas_venta_milcao
+            SET titulo = ?, password_cuenta = ?, rango = ?, precio = ?, estado = ?, descripcion = ?
+            WHERE id = ?
+            """,
+            (titulo, password_cuenta, rango, precio, estado, descripcion, id)
+        )
+        conexion.commit()
+        flash('Cuenta de Ventas Milcao actualizada', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_vender_milcao'))
 
 @app.route('/cuentas-vender-milcao/estado/<int:id>', methods=['POST'])
 @login_required
@@ -2257,15 +2283,19 @@ def cuentas_vender():
                 flash('Solo milcao y pache pueden agregar cuentas en esta sección', 'error')
                 return redirect(url_for('cuentas_vender'))
 
-            titulo = request.form.get('titulo')
-            rango = request.form.get('rango')
+            titulo = (request.form.get('titulo') or '').strip()
+            password_cuenta = (request.form.get('password_cuenta') or '').strip()
+            rango = (request.form.get('rango') or '').strip()
             precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'Por Vender')
-            descripcion = request.form.get('descripcion', '')
+            descripcion = (request.form.get('descripcion') or '').strip()
 
             cursor.execute(
-                "INSERT INTO cuentas_venta (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, ?, ?)",
-                (titulo, rango, precio, estado, descripcion)
+                """
+                INSERT INTO cuentas_venta (titulo, password_cuenta, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (titulo, password_cuenta, rango, precio, estado, descripcion)
             )
             conexion.commit()
             flash('Cuenta publicada exitosamente', 'success')
@@ -2306,6 +2336,7 @@ def editar_cuenta_venta(id):
         return redirect(url_for('cuentas_vender'))
 
     titulo = (request.form.get('titulo') or '').strip()
+    password_cuenta = (request.form.get('password_cuenta') or '').strip()
     rango = (request.form.get('rango') or '').strip()
     precio_raw = (request.form.get('precio') or '0').replace(',', '.').strip()
     estado = (request.form.get('estado') or 'Por Vender').strip()
@@ -2323,10 +2354,10 @@ def editar_cuenta_venta(id):
         cursor.execute(
             """
             UPDATE cuentas_venta
-            SET titulo = ?, rango = ?, precio = ?, estado = ?, descripcion = ?
+            SET titulo = ?, password_cuenta = ?, rango = ?, precio = ?, estado = ?, descripcion = ?
             WHERE id = ?
             """,
-            (titulo, rango, precio, estado, descripcion, id)
+            (titulo, password_cuenta, rango, precio, estado, descripcion, id)
         )
         conexion.commit()
         flash('Cuenta actualizada correctamente', 'success')
@@ -2380,15 +2411,19 @@ def cuentas_vender_gero():
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
-            titulo = request.form.get('titulo')
-            rango = request.form.get('rango')
+            titulo = (request.form.get('titulo') or '').strip()
+            password_cuenta = (request.form.get('password_cuenta') or '').strip()
+            rango = (request.form.get('rango') or '').strip()
             precio = _parse_precio(request.form.get('precio'), 0.0)
             estado = request.form.get('estado', 'Por Vender')
-            descripcion = request.form.get('descripcion', '')
+            descripcion = (request.form.get('descripcion') or '').strip()
 
             cursor.execute(
-                "INSERT INTO cuentas_venta_gero (titulo, rango, precio, estado, descripcion) VALUES (?, ?, ?, ?, ?)",
-                (titulo, rango, precio, estado, descripcion)
+                """
+                INSERT INTO cuentas_venta_gero (titulo, password_cuenta, rango, precio, estado, descripcion)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (titulo, password_cuenta, rango, precio, estado, descripcion)
             )
             conexion.commit()
             flash('Cuenta publicada en Cuentas para Vender', 'success')
@@ -2411,6 +2446,37 @@ def cuentas_vender_gero():
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/cuentas-vender-gero/editar/<int:id>', methods=['POST'])
+@login_required
+@solo_correos_inbox_required
+def editar_cuenta_venta_gero(id):
+    if usuario_actual_nombre() != 'gero':
+        return redirect(url_for('dashboard'))
+    titulo = (request.form.get('titulo') or '').strip()
+    password_cuenta = (request.form.get('password_cuenta') or '').strip()
+    rango = (request.form.get('rango') or '').strip()
+    precio = _parse_precio(request.form.get('precio'), 0.0)
+    estado = request.form.get('estado', 'Por Vender')
+    descripcion = (request.form.get('descripcion') or '').strip()
+
+    conexion = crear_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute(
+            """
+            UPDATE cuentas_venta_gero
+            SET titulo = ?, password_cuenta = ?, rango = ?, precio = ?, estado = ?, descripcion = ?
+            WHERE id = ?
+            """,
+            (titulo, password_cuenta, rango, precio, estado, descripcion, id)
+        )
+        conexion.commit()
+        flash('Cuenta actualizada correctamente', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_vender_gero'))
 
 @app.route('/cuentas-vender-gero/estado/<int:id>', methods=['POST'])
 @login_required
@@ -2538,6 +2604,7 @@ def inicializar_base_datos():
             CREATE TABLE IF NOT EXISTS cuentas_venta (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 titulo TEXT NOT NULL,
+                password_cuenta TEXT DEFAULT '',
                 rango TEXT NOT NULL,
                 precio REAL NOT NULL,
                 estado TEXT DEFAULT 'Por Vender',
@@ -2594,6 +2661,7 @@ def inicializar_base_datos():
             CREATE TABLE IF NOT EXISTS cuentas_venta_milcao (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 titulo TEXT NOT NULL,
+                password_cuenta TEXT DEFAULT '',
                 rango TEXT NOT NULL,
                 precio REAL NOT NULL,
                 estado TEXT DEFAULT 'Por Vender',
@@ -2605,6 +2673,7 @@ def inicializar_base_datos():
             CREATE TABLE IF NOT EXISTS cuentas_venta_gero (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 titulo TEXT NOT NULL,
+                password_cuenta TEXT DEFAULT '',
                 rango TEXT NOT NULL,
                 precio REAL NOT NULL,
                 estado TEXT DEFAULT 'Por Vender',
@@ -2668,6 +2737,12 @@ def inicializar_base_datos():
         cols_ic = [col['name'] for col in cursor.fetchall()]
         if 'es_problema' not in cols_ic:
             cursor.execute("ALTER TABLE correos_inbox_comprados ADD COLUMN es_problema INTEGER DEFAULT 0")
+
+        for tabla_venta in ('cuentas_venta', 'cuentas_venta_milcao', 'cuentas_venta_gero'):
+            cursor.execute(f"PRAGMA table_info({tabla_venta})")
+            cols_v = [col['name'] for col in cursor.fetchall()]
+            if 'password_cuenta' not in cols_v:
+                cursor.execute(f"ALTER TABLE {tabla_venta} ADD COLUMN password_cuenta TEXT DEFAULT ''")
 
         cursor.execute("UPDATE cuentas_venta SET estado = 'Por Vender' WHERE estado = 'En Venta'")
         cursor.execute("UPDATE cuentas_venta_milcao SET estado = 'Por Vender' WHERE estado = 'En Venta'")

@@ -45,15 +45,19 @@
             <form method="POST">
                 <div class="row g-3">
                     <div class="col-md-3">
-                        <label class="form-label">Título / Nombre</label>
-                        <input type="text" name="titulo" class="form-control" placeholder="Ej: Cuenta GC1" required>
+                        <label class="form-label">Correo / Título</label>
+                        <input type="text" name="titulo" class="form-control" placeholder="Ej: correo@inbox.eu" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Contraseña</label>
+                        <input type="text" name="password_cuenta" class="form-control" placeholder="Contraseña correo">
                     </div>
                     <div class="col-md-2">
                         <label class="form-label">Rango</label>
                         <input type="text" name="rango" class="form-control" placeholder="Ej: GC1" required>
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Precio ($)</label>
+                    <div class="col-md-1">
+                        <label class="form-label">Precio</label>
                         <input type="number" step="0.01" name="precio" class="form-control" placeholder="0.00" required>
                     </div>
                     <div class="col-md-2">
@@ -64,9 +68,9 @@
                             <option value="Vendida">Vendida</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Detalles / Skins</label>
-                        <input type="text" name="descripcion" class="form-control" placeholder="Items, créditos...">
+                    <div class="col-md-2">
+                        <label class="form-label">Descripción (Notas)</label>
+                        <input type="text" name="descripcion" class="form-control" placeholder="Notas">
                     </div>
                 </div>
                 <button type="submit" class="btn btn-secondary mt-3 fw-bold">+ Guardar Cuenta</button>
@@ -80,18 +84,38 @@
                 <table class="table table-dark table-hover mb-0 align-middle">
                     <thead>
                         <tr>
-                            <th>Título</th>
+                            <th>Correo / Título</th>
+                            <th>Contraseña</th>
                             <th>Rango</th>
                             <th>Precio</th>
-                            <th style="width: 170px;">Estado</th>
-                            <th>Descripción</th>
-                            <th class="text-center" style="width: 100px;">Acciones</th>
+                            <th style="width: 155px;">Estado</th>
+                            <th>Descripción (Notas)</th>
+                            <th class="text-center" style="width: 130px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for c in cuentas %}
                         <tr>
-                            <td class="fw-bold">{{ c.titulo }}</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-bold text-break">{{ c.titulo }}</span>
+                                    <button type="button" class="btn btn-outline-light btn-sm py-0 px-1" onclick="copiarTexto(this, '{{ c.titulo|e }}')" title="Copiar correo">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                {% if c.password_cuenta %}
+                                <div class="d-flex align-items-center gap-2">
+                                    <code class="text-info">{{ c.password_cuenta }}</code>
+                                    <button type="button" class="btn btn-outline-info btn-sm py-0 px-1" onclick="copiarTexto(this, '{{ c.password_cuenta|e }}')" title="Copiar contraseña">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
+                                {% else %}
+                                <span class="text-muted small">-</span>
+                                {% endif %}
+                            </td>
                             <td><span class="badge bg-primary">{{ c.rango }}</span></td>
                             <td class="{% if c.estado == 'Vendida' %}text-success{% else %}text-warning{% endif %} fw-bold">${{ "%.2f"|format(c.precio|float) }}</td>
                             <td>
@@ -103,16 +127,73 @@
                                     </select>
                                 </form>
                             </td>
-                            <td>{{ c.descripcion or '-' }}</td>
+                            <td>
+                                {% set nota_limpia = (c.descripcion or '') %}
+                                {% if ' | ' in nota_limpia and nota_limpia.startswith(c.titulo) %}
+                                    {{ nota_limpia.split(' | ', 1)[1] }}
+                                {% else %}
+                                    {{ nota_limpia or '-' }}
+                                {% endif %}
+                            </td>
                             <td class="text-center">
+                                <button type="button" class="btn btn-outline-info btn-sm me-1" data-bs-toggle="modal" data-bs-target="#modalEditarVentaGero{{ c.id }}" title="Editar">
+                                    <i class="fas fa-edit"></i>
+                                </button>
                                 <form method="POST" action="{{ url_for('eliminar_cuenta_venta_gero', id=c.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar cuenta?');">
                                     <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></button>
                                 </form>
                             </td>
                         </tr>
+
+                        <div class="modal fade" id="modalEditarVentaGero{{ c.id }}" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <div class="modal-content bg-dark text-white border-secondary">
+                                    <form method="POST" action="{{ url_for('editar_cuenta_venta_gero', id=c.id) }}">
+                                        <div class="modal-header border-secondary">
+                                            <h5 class="modal-title">Editar Cuenta Gero #{{ c.id }}</h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body">
+                                            <div class="mb-3">
+                                                <label class="form-label">Correo / Título</label>
+                                                <input type="text" name="titulo" class="form-control" value="{{ c.titulo }}" required>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Contraseña</label>
+                                                <input type="text" name="password_cuenta" class="form-control" value="{{ c.password_cuenta or '' }}">
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Rango</label>
+                                                <input type="text" name="rango" class="form-control" value="{{ c.rango }}" required>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Precio ($)</label>
+                                                <input type="number" step="0.01" name="precio" class="form-control" value="{{ c.precio }}" required>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Estado</label>
+                                                <select name="estado" class="form-select">
+                                                    <option value="Por Vender" {% if c.estado == 'Por Vender' %}selected{% endif %}>Por Vender</option>
+                                                    <option value="Publicada" {% if c.estado == 'Publicada' %}selected{% endif %}>Publicada</option>
+                                                    <option value="Vendida" {% if c.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Descripción (Notas)</label>
+                                                <input type="text" name="descripcion" class="form-control" value="{{ c.descripcion or '' }}">
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer border-secondary">
+                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                            <button type="submit" class="btn btn-primary fw-bold">Guardar Cambios</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
                         {% else %}
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-3">No hay cuentas en venta.</td>
+                            <td colspan="7" class="text-center text-muted py-3">No hay cuentas en venta.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -121,4 +202,23 @@
         </div>
     </div>
 </div>
+
+<script>
+function copiarTexto(btn, texto) {
+    if (!texto) return;
+    navigator.clipboard.writeText(texto).then(() => {
+        const icon = btn.querySelector('i');
+        const oldClass = icon.className;
+        icon.className = 'fas fa-check text-success';
+        setTimeout(() => { icon.className = oldClass; }, 1200);
+    }).catch(() => {
+        const input = document.createElement('input');
+        input.value = texto;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+    });
+}
+</script>
 {% endblock %}
