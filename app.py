@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 import sqlite3
 import hashlib
 import re
+import traceback
 from datetime import timedelta
 from functools import wraps
 import os
@@ -93,7 +94,7 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
             ver_usuario = ''
         elif 'ver_usuario' in request.args:
             ver_usuario = (request.args.get('ver_usuario') or '').strip().lower()
-            if not ver_usuario or ver_usuario in ('admin', 'krefard', 'yo', 'propio'):
+            if not ver_usuario or ver_usuario in ('admin', 'krefard', 'yo', 'propio', username):
                 limpiar_perspectiva_sesion()
                 ver_usuario = ''
             else:
@@ -102,8 +103,12 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
                     None
                 )
                 if encontrado:
-                    session['ver_usuario_id'] = int(encontrado['id'])
-                    session['ver_usuario_nombre'] = (encontrado['nombre_usuario'] or '').strip().lower()
+                    if int(encontrado['id']) == target_user_id and (encontrado['nombre_usuario'] or '').strip().lower() == username:
+                        limpiar_perspectiva_sesion()
+                        ver_usuario = ''
+                    else:
+                        session['ver_usuario_id'] = int(encontrado['id'])
+                        session['ver_usuario_nombre'] = (encontrado['nombre_usuario'] or '').strip().lower()
                 else:
                     limpiar_perspectiva_sesion()
                     ver_usuario = ''
@@ -114,10 +119,15 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
 
     if ver_usuario:
         for u in usuarios_lista:
-            if (u['nombre_usuario'] or '').strip().lower() == ver_usuario:
-                usuario_inspeccionado = u
-                target_user_id = int(u['id'])
-                target_username = (u['nombre_usuario'] or '').strip().lower()
+            u_nombre = (u['nombre_usuario'] or '').strip().lower()
+            if u_nombre == ver_usuario:
+                if int(u['id']) == target_user_id and u_nombre == username:
+                    limpiar_perspectiva_sesion()
+                    usuario_inspeccionado = None
+                else:
+                    usuario_inspeccionado = u
+                    target_user_id = int(u['id'])
+                    target_username = u_nombre
                 break
         else:
             limpiar_perspectiva_sesion()
@@ -187,8 +197,12 @@ def calcular_conteos_por_usuario(filas, campo_nota, usuarios_conocidos):
 
 def cargar_secciones_custom(cursor, username):
     """Carga las secciones personalizadas creadas desde el panel admin."""
-    cursor.execute("SELECT * FROM secciones_custom ORDER BY orden ASC, id ASC")
-    secciones_rows = cursor.fetchall()
+    try:
+        cursor.execute("SELECT * FROM secciones_custom ORDER BY orden ASC, id ASC")
+        secciones_rows = cursor.fetchall()
+    except Exception:
+        return []
+
     resultado = []
     for s in secciones_rows:
         if username not in ('krefard', 'admin'):
@@ -216,13 +230,13 @@ def cargar_secciones_custom(cursor, username):
     return resultado
 
 def _fetch_scalar_float(cursor, query, params=()):
-    cursor.execute(query, params)
-    row = cursor.fetchone()
-    if not row:
-        return 0.0
     try:
+        cursor.execute(query, params)
+        row = cursor.fetchone()
+        if not row:
+            return 0.0
         return float(row[0] or 0.0)
-    except (TypeError, ValueError):
+    except Exception:
         return 0.0
 
 def calcular_resumen_ganancias(cursor, usuario_id, username):
@@ -262,21 +276,28 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
 
     cuentas_vendidas_bruto = cuentas_50_50 + ventas_milcao_100
 
-    cursor.execute(
-        """
-        SELECT
-            COALESCE(SUM(descuento_boosteos), 0) as desc_b,
-            COALESCE(SUM(descuento_cuentas), 0) as desc_c,
-            COALESCE(SUM(monto_total), 0) as total_ret
-        FROM retiros_ganancias
-        WHERE usuario_id = ?
-        """,
-        (usuario_id,)
-    )
-    ret_row = cursor.fetchone()
-    retirado_boosteos = float(ret_row['desc_b'] or 0.0) if ret_row else 0.0
-    retirado_cuentas = float(ret_row['desc_c'] or 0.0) if ret_row else 0.0
-    total_retirado = float(ret_row['total_ret'] or 0.0) if ret_row else 0.0
+    retirado_boosteos = 0.0
+    retirado_cuentas = 0.0
+    total_retirado = 0.0
+    try:
+        cursor.execute(
+            """
+            SELECT
+                COALESCE(SUM(descuento_boosteos), 0) as desc_b,
+                COALESCE(SUM(descuento_cuentas), 0) as desc_c,
+                COALESCE(SUM(monto_total), 0) as total_ret
+            FROM retiros_ganancias
+            WHERE usuario_id = ?
+            """,
+            (usuario_id,)
+        )
+        ret_row = cursor.fetchone()
+        if ret_row:
+            retirado_boosteos = float(ret_row['desc_b'] or 0.0)
+            retirado_cuentas = float(ret_row['desc_c'] or 0.0)
+            total_retirado = float(ret_row['total_ret'] or 0.0)
+    except Exception:
+        pass
 
     saldo_boosteos = max(0.0, boosteos_bruto - retirado_boosteos)
     saldo_cuentas_vendidas = max(0.0, cuentas_vendidas_bruto - retirado_cuentas)
@@ -308,9 +329,12 @@ def _parse_precio(valor, defecto=0.0):
         return defecto
 
 def _contar_tabla(cursor, tabla):
-    cursor.execute(f"SELECT COUNT(*) as total FROM {tabla}")
-    row = cursor.fetchone()
-    return int(row['total'] or 0) if row else 0
+    try:
+        cursor.execute(f"SELECT COUNT(*) as total FROM {tabla}")
+        row = cursor.fetchone()
+        return int(row['total'] or 0) if row else 0
+    except Exception:
+        return 0
 
 def _extraer_pass_y_notas_venta(titulo, password_actual, descripcion):
     desc = (descripcion or '').strip()
@@ -422,7 +446,7 @@ def login():
         if usuario:
             session.permanent = True
             session['user_id'] = int(usuario['id'])
-            session['username'] = (usuario['nombre_usuario'] or '').strip()
+            session['username'] = (usuario['nombre_usuario'] or '').strip().lower()
             session['nombre_completo'] = usuario['nombre_completo']
             session['es_admin'] = bool(usuario['es_admin'])
             limpiar_perspectiva_sesion()
@@ -452,6 +476,9 @@ def cambiar_contrasena():
             return redirect(url_for('cambiar_contrasena'))
 
         conexion = crear_conexion()
+        if not conexion:
+            flash('Error al conectar con la base de datos', 'error')
+            return redirect(url_for('cambiar_contrasena'))
         cursor = conexion.cursor()
         try:
             nuevo_hash = hash_password(nueva_password)
@@ -477,7 +504,25 @@ def dashboard():
     conexion = crear_conexion()
     if not conexion:
         flash('Error al conectar con la base de datos', 'error')
-        return render_template('dashboard.html', mis_boosteos_count=0, total_ganado=0.0)
+        return render_template(
+            'dashboard.html',
+            es_gero=False,
+            es_milcao=False,
+            es_admin_vista=es_admin_o_krefard(),
+            usuarios_lista=[],
+            usuario_inspeccionado=None,
+            secciones_custom=[],
+            puede_ver_gero=False,
+            puede_ver_comprados=False,
+            puede_ver_ic=False,
+            mis_boosteos_count=0,
+            ganancia_boosteos=0.0,
+            ganancia_cuentas_vendidas=0.0,
+            ganancia_cuentas_50_50=0.0,
+            ganancia_cuentas_milcao=0.0,
+            ganancia_ranked_ic=0.0,
+            total_ganado=0.0,
+        )
 
     cursor = conexion.cursor()
     try:
@@ -519,9 +564,28 @@ def dashboard():
         )
     except Exception as e:
         print(f"Error en dashboard: {e}")
+        traceback.print_exc()
         limpiar_perspectiva_sesion()
-        flash('Se restableció la vista del dashboard por un error de sesión', 'error')
-        return redirect(url_for('dashboard'))
+        flash('Error al cargar el dashboard; revisa el Error log', 'error')
+        return render_template(
+            'dashboard.html',
+            es_gero=False,
+            es_milcao=False,
+            es_admin_vista=es_admin_o_krefard(),
+            usuarios_lista=[],
+            usuario_inspeccionado=None,
+            secciones_custom=[],
+            puede_ver_gero=False,
+            puede_ver_comprados=False,
+            puede_ver_ic=False,
+            mis_boosteos_count=0,
+            ganancia_boosteos=0.0,
+            ganancia_cuentas_vendidas=0.0,
+            ganancia_cuentas_50_50=0.0,
+            ganancia_cuentas_milcao=0.0,
+            ganancia_ranked_ic=0.0,
+            total_ganado=0.0,
+        )
     finally:
         cursor.close()
         conexion.close()
@@ -533,6 +597,9 @@ def dashboard():
 def dashboard_bloque(bloque):
     bloque = (bloque or '').strip().lower()
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if bloque == 'gero':
@@ -707,6 +774,9 @@ def admin_secciones():
         return redirect(url_for('dashboard'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
@@ -801,6 +871,9 @@ def admin_secciones():
 def historial_ganancias():
     filtro = request.args.get('filtro', 'todos')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         target_user_id, target_username, usuario_inspeccionado, _ = resolver_usuario_objetivo(cursor)
@@ -895,6 +968,9 @@ def retirar_ganancias():
         return redirect(url_for('historial_ganancias'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('historial_ganancias'))
     cursor = conexion.cursor()
     try:
         target_user_id, target_username, _, _ = resolver_usuario_objetivo(cursor)
@@ -996,6 +1072,9 @@ def registrar_boosteo():
 @solo_correos_inbox_required
 def editar_boosteo(boosteo_id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('mis_boosteos'))
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT * FROM boosteos WHERE id = ?", (boosteo_id,))
@@ -1032,6 +1111,9 @@ def editar_boosteo(boosteo_id):
 @solo_correos_inbox_required
 def eliminar_boosteo(boosteo_id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('mis_boosteos'))
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT usuario_id FROM boosteos WHERE id = ?", (boosteo_id,))
@@ -1057,6 +1139,9 @@ def eliminar_boosteo(boosteo_id):
 @solo_correos_inbox_required
 def mis_boosteos():
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         target_user_id, target_username, usuario_inspeccionado, _ = resolver_usuario_objetivo(cursor)
@@ -1080,6 +1165,9 @@ def mis_boosteos():
 @solo_correos_inbox_required
 def todos_boosteos():
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         cursor.execute(
@@ -1203,6 +1291,9 @@ def editar_cuenta_ranked(id):
     notas = (request.form.get('notas') or '').strip()
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
     cursor = conexion.cursor()
     try:
         cursor.execute(
@@ -1254,6 +1345,9 @@ def transferir_masivo_ranked():
         return redirect(url_for('cuentas_ranked_ready'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
     cursor = conexion.cursor()
     try:
         contador = 0
@@ -1294,6 +1388,9 @@ def transferir_masivo_ranked():
 def cambiar_estado_cuenta_ranked(id):
     nuevo_estado = request.form.get('estado')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
     cursor = conexion.cursor()
     try:
         cursor.execute("UPDATE cuentas_ranked SET estado = ? WHERE id = ?", (nuevo_estado, id))
@@ -1310,6 +1407,9 @@ def cambiar_estado_cuenta_ranked(id):
 @solo_correos_inbox_required
 def eliminar_cuenta_ranked(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ready'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM cuentas_ranked WHERE id = ?", (id,))
@@ -1412,6 +1512,9 @@ def editar_correo_inbox(id):
     notas = (request.form.get('notas') or '').strip()
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox'))
     cursor = conexion.cursor()
     try:
         cursor.execute(
@@ -1438,6 +1541,9 @@ def transferir_masivo_correos():
         return redirect(url_for('correos_inbox'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox'))
     cursor = conexion.cursor()
     try:
         contador = 0
@@ -1473,6 +1579,9 @@ def transferir_masivo_correos():
 @solo_correos_inbox_required
 def eliminar_correo_inbox(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM correos_inbox WHERE id = ?", (id,))
@@ -1593,6 +1702,9 @@ def convertir_masivo_ranked():
 @solo_correos_inbox_required
 def correos_gero():
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
@@ -1650,6 +1762,9 @@ def convertir_correo_gero_ranked(id):
     precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
     usuario_actual = session.get('username', 'gero')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT * FROM correos_gero WHERE id = ?", (id,))
@@ -1683,6 +1798,9 @@ def convertir_masivo_gero_ranked():
         return redirect(url_for('correos_gero'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_gero'))
     cursor = conexion.cursor()
     try:
         contador = 0
@@ -1711,6 +1829,9 @@ def convertir_masivo_gero_ranked():
 @solo_correos_inbox_required
 def eliminar_correo_gero(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM correos_gero WHERE id = ?", (id,))
@@ -1727,6 +1848,9 @@ def eliminar_correo_gero(id):
 @solo_correos_inbox_required
 def cuentas_ranked_gero():
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
@@ -1778,6 +1902,9 @@ def editar_cuenta_ranked_gero(id):
     notas = (request.form.get('notas') or '').strip()
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute(
@@ -1824,6 +1951,9 @@ def transferir_masivo_ranked_gero():
         return redirect(url_for('cuentas_ranked_gero'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
     cursor = conexion.cursor()
     try:
         contador = 0
@@ -1864,6 +1994,9 @@ def transferir_masivo_ranked_gero():
 def cambiar_estado_cuenta_ranked_gero(id):
     nuevo_estado = request.form.get('estado')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute("UPDATE cuentas_ranked_gero SET estado = ? WHERE id = ?", (nuevo_estado, id))
@@ -1880,6 +2013,9 @@ def cambiar_estado_cuenta_ranked_gero(id):
 @solo_correos_inbox_required
 def eliminar_cuenta_ranked_gero(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM cuentas_ranked_gero WHERE id = ?", (id,))
@@ -1896,6 +2032,9 @@ def eliminar_cuenta_ranked_gero(id):
 @solo_correos_inbox_required
 def correos_inbox_comprados():
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
@@ -1931,6 +2070,9 @@ def correos_inbox_comprados():
 @solo_correos_inbox_required
 def toggle_problema_correo_comprado(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox_comprados'))
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT es_problema FROM correos_inbox_comprados WHERE id = ?", (id,))
@@ -1961,6 +2103,9 @@ def toggle_problema_correo_comprado(id):
 def editar_nota_correo_comprado(id):
     nota = (request.form.get('notas') or '').strip()
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox_comprados'))
     cursor = conexion.cursor()
     try:
         cursor.execute("UPDATE correos_inbox_comprados SET notas = ? WHERE id = ?", (nota, id))
@@ -1981,6 +2126,9 @@ def enviar_correo_comprado_ranked_ic(id):
     usuario_actual = session.get('username', 'milcao')
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox_comprados'))
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT * FROM correos_inbox_comprados WHERE id = ?", (id,))
@@ -2027,6 +2175,9 @@ def enviar_masivo_comprados_ranked_ic():
         return redirect(url_for('correos_inbox_comprados'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox_comprados'))
     cursor = conexion.cursor()
     try:
         contador = 0
@@ -2067,6 +2218,9 @@ def enviar_masivo_comprados_ranked_ic():
 @solo_correos_inbox_required
 def eliminar_correo_comprado(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_inbox_comprados'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM correos_inbox_comprados WHERE id = ?", (id,))
@@ -2083,6 +2237,9 @@ def eliminar_correo_comprado(id):
 @solo_correos_inbox_required
 def cuentas_ranked_ic():
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
@@ -2128,6 +2285,9 @@ def enviar_cuenta_ic_a_venta_milcao(id):
         return redirect(url_for('cuentas_ranked_ic'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
     cursor = conexion.cursor()
     try:
         cursor.execute("SELECT * FROM cuentas_ranked_ic WHERE id = ?", (id,))
@@ -2182,6 +2342,9 @@ def enviar_masivo_ic_a_venta_milcao():
         return redirect(url_for('cuentas_ranked_ic'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
     cursor = conexion.cursor()
     try:
         contador = 0
@@ -2224,6 +2387,9 @@ def enviar_masivo_ic_a_venta_milcao():
 def cambiar_estado_cuenta_ranked_ic(id):
     nuevo_estado = request.form.get('estado', 'No Usada')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
     cursor = conexion.cursor()
     try:
         cursor.execute("UPDATE cuentas_ranked_ic SET estado = ? WHERE id = ?", (nuevo_estado, id))
@@ -2240,6 +2406,9 @@ def cambiar_estado_cuenta_ranked_ic(id):
 @solo_correos_inbox_required
 def eliminar_cuenta_ranked_ic(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM cuentas_ranked_ic WHERE id = ?", (id,))
@@ -2256,6 +2425,9 @@ def eliminar_cuenta_ranked_ic(id):
 @solo_correos_inbox_required
 def cuentas_vender_milcao():
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
@@ -2326,6 +2498,9 @@ def editar_cuenta_venta_milcao(id):
     descripcion = (request.form.get('descripcion') or '').strip()
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender_milcao'))
     cursor = conexion.cursor()
     try:
         cursor.execute(
@@ -2350,6 +2525,9 @@ def editar_cuenta_venta_milcao(id):
 def cambiar_estado_cuenta_venta_milcao(id):
     nuevo_estado = request.form.get('estado', 'Por Vender')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender_milcao'))
     cursor = conexion.cursor()
     try:
         cursor.execute("UPDATE cuentas_venta_milcao SET estado = ? WHERE id = ?", (nuevo_estado, id))
@@ -2366,6 +2544,9 @@ def cambiar_estado_cuenta_venta_milcao(id):
 @solo_correos_inbox_required
 def eliminar_cuenta_venta_milcao(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender_milcao'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM cuentas_venta_milcao WHERE id = ?", (id,))
@@ -2464,6 +2645,9 @@ def editar_cuenta_venta(id):
         return redirect(url_for('cuentas_vender'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender'))
     cursor = conexion.cursor()
     try:
         cursor.execute(
@@ -2488,6 +2672,9 @@ def editar_cuenta_venta(id):
 def cambiar_estado_cuenta_venta(id):
     nuevo_estado = request.form.get('estado', 'Por Vender')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender'))
     cursor = conexion.cursor()
     try:
         cursor.execute("UPDATE cuentas_venta SET estado = ? WHERE id = ?", (nuevo_estado, id))
@@ -2504,6 +2691,9 @@ def cambiar_estado_cuenta_venta(id):
 @solo_correos_inbox_required
 def eliminar_cuenta_venta(id):
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM cuentas_venta WHERE id = ?", (id,))
@@ -2523,6 +2713,9 @@ def cuentas_vender_gero():
         return redirect(url_for('dashboard'))
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
     cursor = conexion.cursor()
     try:
         if request.method == 'POST':
@@ -2576,6 +2769,9 @@ def editar_cuenta_venta_gero(id):
     descripcion = (request.form.get('descripcion') or '').strip()
 
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute(
@@ -2601,6 +2797,9 @@ def cambiar_estado_cuenta_venta_gero(id):
         return redirect(url_for('dashboard'))
     nuevo_estado = request.form.get('estado', 'Por Vender')
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute("UPDATE cuentas_venta_gero SET estado = ? WHERE id = ?", (nuevo_estado, id))
@@ -2618,6 +2817,9 @@ def eliminar_cuenta_venta_gero(id):
     if usuario_actual_nombre() != 'gero':
         return redirect(url_for('dashboard'))
     conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_vender_gero'))
     cursor = conexion.cursor()
     try:
         cursor.execute("DELETE FROM cuentas_venta_gero WHERE id = ?", (id,))
