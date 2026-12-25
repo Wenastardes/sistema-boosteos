@@ -7,12 +7,13 @@ from functools import wraps
 import os
 
 app = Flask(__name__)
-app.secret_key = 'tu_clave_secreta_muy_segura_12345'
+app.secret_key = os.environ.get('SECRET_KEY', 'tu_clave_secreta_muy_segura_12345')
 app.permanent_session_lifetime = timedelta(days=30)
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 
-DB_NAME = 'database.db'
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_NAME = os.path.join(BASE_DIR, 'database.db')
 
 # ============================================================================
 # FUNCIONES DE BASE DE DATOS Y ESTADÍSTICAS
@@ -21,7 +22,7 @@ DB_NAME = 'database.db'
 def crear_conexion():
     """Crea una conexión a la base de datos SQLite"""
     try:
-        conexion = sqlite3.connect(DB_NAME)
+        conexion = sqlite3.connect(DB_NAME, timeout=15)
         conexion.row_factory = sqlite3.Row
         return conexion
     except Exception as e:
@@ -30,7 +31,7 @@ def crear_conexion():
 
 def hash_password(password):
     """Genera un hash de la contraseña"""
-    return hashlib.sha256(password.encode()).hexdigest()
+    return hashlib.sha256((password or '').encode()).hexdigest()
 
 def verificar_login(username, password):
     """Verifica las credenciales del usuario"""
@@ -42,12 +43,12 @@ def verificar_login(username, password):
     try:
         password_hash = hash_password(password)
         cursor.execute(
-            "SELECT id, nombre_usuario, nombre_completo, es_admin FROM usuarios WHERE nombre_usuario = ? AND password_hash = ?",
-            (username, password_hash)
+            "SELECT id, nombre_usuario, nombre_completo, es_admin FROM usuarios WHERE LOWER(nombre_usuario) = LOWER(?) AND password_hash = ?",
+            ((username or '').strip(), password_hash)
         )
         return cursor.fetchone()
     except Exception as e:
-        print(f"Error: {e}")
+        print(f"Error en verificar_login: {e}")
         return None
     finally:
         cursor.close()
@@ -59,40 +60,53 @@ def usuario_actual_nombre():
 def es_admin_o_krefard():
     return bool(session.get('es_admin')) or usuario_actual_nombre() in ('krefard', 'admin')
 
+def limpiar_perspectiva_sesion():
+    session.pop('ver_usuario_id', None)
+    session.pop('ver_usuario_nombre', None)
+
 def resolver_usuario_objetivo(cursor, permitir_query=False):
     username = usuario_actual_nombre()
     es_admin_vista = es_admin_o_krefard()
     usuarios_lista = []
     usuario_inspeccionado = None
-    target_user_id = session['user_id']
+
+    try:
+        target_user_id = int(session.get('user_id') or 0)
+    except (TypeError, ValueError):
+        target_user_id = 0
     target_username = username
 
     if not es_admin_vista:
+        limpiar_perspectiva_sesion()
         return target_user_id, target_username, None, usuarios_lista
 
-    cursor.execute("SELECT id, nombre_usuario, nombre_completo FROM usuarios ORDER BY id ASC")
+    cursor.execute("SELECT id, nombre_usuario, nombre_completo, es_admin FROM usuarios ORDER BY id ASC")
     usuarios_lista = cursor.fetchall()
 
     if permitir_query:
-        if 'limpiar_usuario' in request.args:
-            session.pop('ver_usuario_id', None)
-            session.pop('ver_usuario_nombre', None)
+        if (
+            'limpiar_usuario' in request.args
+            or 'reset' in request.args
+            or 'volver_admin' in request.args
+        ):
+            limpiar_perspectiva_sesion()
             ver_usuario = ''
         elif 'ver_usuario' in request.args:
             ver_usuario = (request.args.get('ver_usuario') or '').strip().lower()
-            if not ver_usuario:
-                session.pop('ver_usuario_id', None)
-                session.pop('ver_usuario_nombre', None)
+            if not ver_usuario or ver_usuario in ('admin', 'krefard', 'yo', 'propio'):
+                limpiar_perspectiva_sesion()
+                ver_usuario = ''
             else:
                 encontrado = next(
                     (u for u in usuarios_lista if (u['nombre_usuario'] or '').strip().lower() == ver_usuario),
                     None
                 )
                 if encontrado:
-                    session['ver_usuario_id'] = encontrado['id']
+                    session['ver_usuario_id'] = int(encontrado['id'])
                     session['ver_usuario_nombre'] = (encontrado['nombre_usuario'] or '').strip().lower()
                 else:
-                    ver_usuario = (session.get('ver_usuario_nombre') or '').strip().lower()
+                    limpiar_perspectiva_sesion()
+                    ver_usuario = ''
         else:
             ver_usuario = (session.get('ver_usuario_nombre') or '').strip().lower()
     else:
@@ -102,9 +116,11 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
         for u in usuarios_lista:
             if (u['nombre_usuario'] or '').strip().lower() == ver_usuario:
                 usuario_inspeccionado = u
-                target_user_id = u['id']
+                target_user_id = int(u['id'])
                 target_username = (u['nombre_usuario'] or '').strip().lower()
                 break
+        else:
+            limpiar_perspectiva_sesion()
 
     return target_user_id, target_username, usuario_inspeccionado, usuarios_lista
 
@@ -199,29 +215,45 @@ def cargar_secciones_custom(cursor, username):
         })
     return resultado
 
+def _fetch_scalar_float(cursor, query, params=()):
+    cursor.execute(query, params)
+    row = cursor.fetchone()
+    if not row:
+        return 0.0
+    try:
+        return float(row[0] or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
 def calcular_resumen_ganancias(cursor, usuario_id, username):
-    cursor.execute(
-        "SELECT COALESCE(SUM(precio), 0) as total FROM boosteos WHERE usuario_id = ?",
+    username = (username or '').strip().lower()
+
+    boosteos_bruto = _fetch_scalar_float(
+        cursor,
+        "SELECT COALESCE(SUM(precio), 0) FROM boosteos WHERE usuario_id = ?",
         (usuario_id,)
     )
-    boosteos_bruto = float(cursor.fetchone()['total'] or 0.0)
-
-    cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_venta WHERE estado = 'Vendida'")
-    ventas_bruto_global = float(cursor.fetchone()['total'] or 0.0)
+    ventas_bruto_global = _fetch_scalar_float(
+        cursor,
+        "SELECT COALESCE(SUM(precio), 0) FROM cuentas_venta WHERE estado = 'Vendida'"
+    )
     mitad_ventas_global = ventas_bruto_global / 2.0
 
-    cursor.execute(
-        "SELECT COALESCE(SUM(monto), 0) as total FROM transferencias_ganancias WHERE usuario_destino = ?",
+    transferencias_recibidas = _fetch_scalar_float(
+        cursor,
+        "SELECT COALESCE(SUM(monto), 0) FROM transferencias_ganancias WHERE LOWER(usuario_destino) = LOWER(?)",
         (username,)
     )
-    transferencias_recibidas = float(cursor.fetchone()['total'] or 0.0)
-
-    cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_venta_milcao WHERE estado = 'Vendida'")
-    ventas_milcao_100_global = float(cursor.fetchone()['total'] or 0.0)
+    ventas_milcao_100_global = _fetch_scalar_float(
+        cursor,
+        "SELECT COALESCE(SUM(precio), 0) FROM cuentas_venta_milcao WHERE estado = 'Vendida'"
+    )
     ventas_milcao_100 = ventas_milcao_100_global if username == 'milcao' else 0.0
 
-    cursor.execute("SELECT COALESCE(SUM(precio), 0) as total FROM cuentas_ranked_ic WHERE estado = 'Vendida'")
-    ranked_ic_vendidas_total = float(cursor.fetchone()['total'] or 0.0)
+    ranked_ic_vendidas_total = _fetch_scalar_float(
+        cursor,
+        "SELECT COALESCE(SUM(precio), 0) FROM cuentas_ranked_ic WHERE estado = 'Vendida'"
+    )
 
     if username in ('milcao', 'pache'):
         cuentas_50_50 = mitad_ventas_global + transferencias_recibidas
@@ -242,9 +274,9 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
         (usuario_id,)
     )
     ret_row = cursor.fetchone()
-    retirado_boosteos = float(ret_row['desc_b'] or 0.0)
-    retirado_cuentas = float(ret_row['desc_c'] or 0.0)
-    total_retirado = float(ret_row['total_ret'] or 0.0)
+    retirado_boosteos = float(ret_row['desc_b'] or 0.0) if ret_row else 0.0
+    retirado_cuentas = float(ret_row['desc_c'] or 0.0) if ret_row else 0.0
+    total_retirado = float(ret_row['total_ret'] or 0.0) if ret_row else 0.0
 
     saldo_boosteos = max(0.0, boosteos_bruto - retirado_boosteos)
     saldo_cuentas_vendidas = max(0.0, cuentas_vendidas_bruto - retirado_cuentas)
@@ -270,7 +302,7 @@ def calcular_resumen_ganancias(cursor, usuario_id, username):
 
 def _parse_precio(valor, defecto=0.0):
     try:
-        parsed = float((valor or '').replace(',', '.').strip())
+        parsed = float((str(valor) if valor is not None else '').replace(',', '.').strip())
         return parsed if parsed >= 0 else defecto
     except ValueError:
         return defecto
@@ -389,10 +421,11 @@ def login():
         usuario = verificar_login(username, password)
         if usuario:
             session.permanent = True
-            session['user_id'] = usuario['id']
-            session['username'] = usuario['nombre_usuario']
+            session['user_id'] = int(usuario['id'])
+            session['username'] = (usuario['nombre_usuario'] or '').strip()
             session['nombre_completo'] = usuario['nombre_completo']
             session['es_admin'] = bool(usuario['es_admin'])
+            limpiar_perspectiva_sesion()
             flash(f'¡Bienvenido, {usuario["nombre_completo"]}!', 'success')
             if usuario_actual_nombre() == 'xhariz':
                 return redirect(url_for('correos_inbox'))
@@ -413,7 +446,7 @@ def cambiar_contrasena():
         password_actual = request.form.get('password_actual') or ''
         nueva_password = request.form.get('nueva_password') or ''
 
-        usuario = verificar_login(session['username'], password_actual)
+        usuario = verificar_login(session.get('username', ''), password_actual)
         if not usuario:
             flash('Contraseña actual incorrecta', 'error')
             return redirect(url_for('cambiar_contrasena'))
@@ -460,7 +493,7 @@ def dashboard():
 
         cursor.execute("SELECT COUNT(*) as total FROM boosteos WHERE usuario_id = ?", (target_user_id,))
         mis_stats = cursor.fetchone()
-        mis_boosteos_count = mis_stats['total'] if mis_stats else 0
+        mis_boosteos_count = int(mis_stats['total'] or 0) if mis_stats else 0
 
         resumen = calcular_resumen_ganancias(cursor, target_user_id, target_username)
         secciones_custom = cargar_secciones_custom(cursor, username)
@@ -484,6 +517,11 @@ def dashboard():
             ganancia_ranked_ic=resumen['ranked_ic_vendidas_total'],
             total_ganado=resumen['total_ganado'],
         )
+    except Exception as e:
+        print(f"Error en dashboard: {e}")
+        limpiar_perspectiva_sesion()
+        flash('Se restableció la vista del dashboard por un error de sesión', 'error')
+        return redirect(url_for('dashboard'))
     finally:
         cursor.close()
         conexion.close()
@@ -803,7 +841,7 @@ def historial_ganancias():
             """
             SELECT id, monto, origen, usuario_origen, detalle, fecha_transferencia
             FROM transferencias_ganancias
-            WHERE usuario_destino = ?
+            WHERE LOWER(usuario_destino) = LOWER(?)
             ORDER BY fecha_transferencia DESC
             """,
             (target_username,)
