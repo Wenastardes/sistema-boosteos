@@ -80,6 +80,9 @@
     .milcao-banner-gero {
         background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
     }
+    .milcao-banner-matias {
+        background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+    }
     .milcao-banner-ic {
         background: linear-gradient(135deg, #059669 0%, #047857 100%);
     }
@@ -349,6 +352,11 @@
                 </button>
             </li>
             <li class="nav-item" role="presentation">
+                <button class="nav-link rounded-pill fw-semibold px-3" data-bs-toggle="pill" data-bs-target="#tab-matias" type="button">
+                    <i class="fas fa-user-check me-1"></i> Matías
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
                 <button class="nav-link rounded-pill fw-semibold px-3" data-bs-toggle="pill" data-bs-target="#tab-custom" type="button">
                     <i class="fas fa-layer-group me-1"></i> Mis Secciones ({{ secciones_custom|length }})
                 </button>
@@ -519,6 +527,40 @@
             </div>
         </div>
 
+        <div class="tab-pane fade" id="tab-matias">
+            <div class="mb-3">
+                <a href="{{ url_for('dashboard_bloque', bloque='matias') }}" class="btn btn-light btn-sm rounded-pill px-3 fw-bold text-dark">
+                    <i class="fas fa-expand-alt me-1"></i> Abrir Vista Completa: Matías
+                </a>
+            </div>
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
+                        <div class="card-body p-4 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="icon-badge bg-danger text-white mb-3"><i class="fas fa-envelope-open-text fs-4"></i></div>
+                                <h5 class="fw-bold text-dark">Correos Inbox Matías</h5>
+                                <p class="text-muted small">Solo correos inbox asignados a Matías</p>
+                            </div>
+                            <a href="{{ url_for('correos_matias') }}" class="btn btn-danger rounded-pill fw-semibold w-100 mt-3">Abrir Inbox Matías</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
+                        <div class="card-body p-4 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="icon-badge bg-warning text-dark mb-3"><i class="fas fa-shield-alt fs-4"></i></div>
+                                <h5 class="fw-bold text-dark">Cuentas Ranked Ready Matías</h5>
+                                <p class="text-muted small">Cuentas ranked ready de Matías (sin ventas)</p>
+                            </div>
+                            <a href="{{ url_for('cuentas_ranked_matias') }}" class="btn btn-warning text-dark rounded-pill fw-semibold w-100 mt-3">Ver Ranked Matías</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="tab-pane fade" id="tab-custom">
             <div class="row g-4">
                 {% for s in secciones_custom %}
@@ -553,7 +595,7 @@
 
     {% elif es_milcao %}
     <div class="row g-4">
-        <div class="col-lg-4">
+        <div class="col-lg-6 col-xl-3">
             <div class="milcao-section-card h-100 d-flex flex-column">
                 <a href="{{ url_for('dashboard_bloque', bloque='gero') }}" class="milcao-banner milcao-banner-gero">
                     <div>
@@ -583,7 +625,37 @@
             </div>
         </div>
 
-        <div class="col-lg-4">
+        <div class="col-lg-6 col-xl-3">
+            <div class="milcao-section-card h-100 d-flex flex-column">
+                <a href="{{ url_for('dashboard_bloque', bloque='matias') }}" class="milcao-banner milcao-banner-matias">
+                    <div>
+                        <div class="fs-5"><i class="fas fa-user-check me-2"></i>Matías</div>
+                        <small class="fw-normal text-white-50">Solo Inbox y Ranked Ready (sin ventas)</small>
+                    </div>
+                    <span class="badge bg-white text-dark rounded-pill px-3 py-2">
+                        Abrir <i class="fas fa-arrow-right ms-1"></i>
+                    </span>
+                </a>
+                <div class="p-3 d-flex flex-column gap-2 flex-grow-1 justify-content-start">
+                    <a href="{{ url_for('correos_matias') }}" class="milcao-nav-item nav-rojo">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon"><i class="fas fa-inbox"></i></span>
+                            Correos Inbox Matías
+                        </span>
+                        <i class="fas fa-chevron-right small"></i>
+                    </a>
+                    <a href="{{ url_for('cuentas_ranked_matias') }}" class="milcao-nav-item nav-amarillo">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon"><i class="fas fa-shield-alt"></i></span>
+                            Cuentas Ranked Ready Matías
+                        </span>
+                        <i class="fas fa-chevron-right small"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6 col-xl-3">
             <div class="milcao-section-card h-100 d-flex flex-column">
                 <a href="{{ url_for('dashboard_bloque', bloque='milcao') }}" class="milcao-banner milcao-banner-ic">
                     <div>
@@ -620,7 +692,7 @@
             </div>
         </div>
 
-        <div class="col-lg-4">
+        <div class="col-lg-6 col-xl-3">
             <div class="milcao-section-card h-100 d-flex flex-column">
                 <a href="{{ url_for('dashboard_bloque', bloque='general') }}" class="milcao-banner milcao-banner-general">
                     <div>

@@ -129,8 +129,14 @@ def resolver_usuario_objetivo(cursor, permitir_query=False):
 def es_solo_correos_inbox():
     return usuario_actual_nombre() == 'xhariz'
 
+def es_solo_matias():
+    return usuario_actual_nombre() == 'matias'
+
 def puede_ver_secciones_gero():
     return usuario_actual_nombre() in ('gero', 'krefard', 'admin', 'milcao')
+
+def puede_ver_secciones_matias():
+    return usuario_actual_nombre() in ('matias', 'milcao', 'krefard', 'admin')
 
 def puede_ver_inbox_comprados():
     return usuario_actual_nombre() in ('milcao', 'krefard', 'admin')
@@ -380,6 +386,13 @@ def _extraer_pass_y_notas_venta(titulo, password_actual, descripcion):
     notas_limpias = ' | '.join(partes_limpias)
     return pwd, notas_limpias
 
+def _redirigir_usuario_restringido():
+    if es_solo_correos_inbox():
+        return redirect(url_for('correos_inbox'))
+    if es_solo_matias():
+        return redirect(url_for('correos_matias'))
+    return redirect(url_for('dashboard'))
+
 # ============================================================================
 # DECORADORES
 # ============================================================================
@@ -402,6 +415,15 @@ def bloquear_si_es_gero(f):
         return f(*args, **kwargs)
     return decorated_function
 
+def bloquear_si_es_matias(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if es_solo_matias():
+            flash('Tu cuenta solo tiene acceso a Correos Inbox Matías y Cuentas Ranked Ready Matías', 'error')
+            return redirect(url_for('correos_matias'))
+        return f(*args, **kwargs)
+    return decorated_function
+
 def solo_correos_inbox_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -416,7 +438,16 @@ def permiso_gero_secciones_required(f):
     def decorated_function(*args, **kwargs):
         if not puede_ver_secciones_gero():
             flash('No tienes permiso para acceder a esta sección', 'error')
-            return redirect(url_for('dashboard'))
+            return _redirigir_usuario_restringido()
+        return f(*args, **kwargs)
+    return decorated_function
+
+def permiso_matias_secciones_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not puede_ver_secciones_matias():
+            flash('No tienes permiso para acceder a esta sección', 'error')
+            return _redirigir_usuario_restringido()
         return f(*args, **kwargs)
     return decorated_function
 
@@ -425,7 +456,7 @@ def permiso_inbox_comprados_required(f):
     def decorated_function(*args, **kwargs):
         if not puede_ver_inbox_comprados():
             flash('Solo milcao y el administrador pueden ver esta sección', 'error')
-            return redirect(url_for('dashboard'))
+            return _redirigir_usuario_restringido()
         return f(*args, **kwargs)
     return decorated_function
 
@@ -434,7 +465,7 @@ def permiso_ic_required(f):
     def decorated_function(*args, **kwargs):
         if not puede_ver_seccion_ic():
             flash('No tienes permiso para acceder a esta sección', 'error')
-            return redirect(url_for('dashboard'))
+            return _redirigir_usuario_restringido()
         return f(*args, **kwargs)
     return decorated_function
 
@@ -447,6 +478,8 @@ def index():
     if 'user_id' in session:
         if es_solo_correos_inbox():
             return redirect(url_for('correos_inbox'))
+        if es_solo_matias():
+            return redirect(url_for('correos_matias'))
         return redirect(url_for('dashboard'))
     return redirect(url_for('login'))
 
@@ -466,6 +499,8 @@ def login():
             flash(f'¡Bienvenido, {usuario["nombre_completo"]}!', 'success')
             if usuario_actual_nombre() == 'xhariz':
                 return redirect(url_for('correos_inbox'))
+            if usuario_actual_nombre() == 'matias':
+                return redirect(url_for('correos_matias'))
             return redirect(url_for('dashboard'))
         flash('Usuario o contraseña incorrectos', 'error')
     return render_template('login.html')
@@ -498,9 +533,7 @@ def cambiar_contrasena():
             cursor.execute("UPDATE usuarios SET password_hash = ? WHERE id = ?", (nuevo_hash, session['user_id']))
             conexion.commit()
             flash('Contraseña actualizada correctamente', 'success')
-            if es_solo_correos_inbox():
-                return redirect(url_for('correos_inbox'))
-            return redirect(url_for('dashboard'))
+            return _redirigir_usuario_restringido()
         finally:
             cursor.close()
             conexion.close()
@@ -512,6 +545,7 @@ def cambiar_contrasena():
 
 @app.route('/dashboard')
 @login_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def dashboard():
     conexion = crear_conexion()
@@ -526,6 +560,7 @@ def dashboard():
             usuario_inspeccionado=None,
             secciones_custom=[],
             puede_ver_gero=False,
+            puede_ver_matias=False,
             puede_ver_comprados=False,
             puede_ver_ic=False,
             mis_boosteos_count=0,
@@ -567,6 +602,7 @@ def dashboard():
             usuario_inspeccionado=usuario_inspeccionado,
             secciones_custom=secciones_custom,
             puede_ver_gero=puede_ver_secciones_gero(),
+            puede_ver_matias=puede_ver_secciones_matias(),
             puede_ver_comprados=puede_ver_inbox_comprados(),
             puede_ver_ic=puede_ver_seccion_ic(),
             mis_boosteos_count=mis_boosteos_count,
@@ -597,6 +633,7 @@ def dashboard():
             usuario_inspeccionado=None,
             secciones_custom=[],
             puede_ver_gero=False,
+            puede_ver_matias=False,
             puede_ver_comprados=False,
             puede_ver_ic=False,
             mis_boosteos_count=0,
@@ -614,6 +651,7 @@ def dashboard():
 @app.route('/dashboard/bloque/<bloque>')
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def dashboard_bloque(bloque):
     bloque = (bloque or '').strip().lower()
@@ -655,6 +693,41 @@ def dashboard_bloque(bloque):
                 'dashboard_bloque.html',
                 bloque_titulo='1. Gero',
                 bloque_subtitulo='Correos y cuentas ranked vinculados a Gero.',
+                tarjetas=tarjetas,
+            )
+
+        if bloque == 'matias':
+            if not puede_ver_secciones_matias():
+                flash('No tienes permiso para ver este bloque', 'error')
+                return redirect(url_for('dashboard'))
+            tarjetas = [
+                {
+                    'titulo': 'Correos Inbox Matías',
+                    'descripcion': 'Bandeja de correos asignados a Matías.',
+                    'icono': 'fas fa-envelope-open-text',
+                    'bg': 'bg-danger',
+                    'text_icon': 'text-white',
+                    'btn': 'btn-danger',
+                    'btn_texto': 'Abrir Inbox Matías',
+                    'url': url_for('correos_matias'),
+                    'contador': _contar_tabla(cursor, 'correos_matias'),
+                },
+                {
+                    'titulo': 'Cuentas Ranked Ready Matías',
+                    'descripcion': 'Inventario de cuentas ranked ready de Matías (sin ventas).',
+                    'icono': 'fas fa-shield-alt',
+                    'bg': 'bg-warning',
+                    'text_icon': 'text-dark',
+                    'btn': 'btn-warning text-dark',
+                    'btn_texto': 'Ver Ranked Matías',
+                    'url': url_for('cuentas_ranked_matias'),
+                    'contador': _contar_tabla(cursor, 'cuentas_ranked_matias'),
+                },
+            ]
+            return render_template(
+                'dashboard_bloque.html',
+                bloque_titulo='Matías',
+                bloque_subtitulo='Solo Correos Inbox y Cuentas Ranked Ready de Matías.',
                 tarjetas=tarjetas,
             )
 
@@ -788,6 +861,7 @@ def dashboard_bloque(bloque):
 
 @app.route('/admin/secciones', methods=['GET', 'POST'])
 @login_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def admin_secciones():
     if not es_admin_o_krefard():
@@ -875,6 +949,8 @@ def admin_secciones():
             ('Cuentas para Vender', '/cuentas-vender'),
             ('Correos Gero', '/correos-gero'),
             ('Cuentas Ranked Gero', '/cuentas-ranked-gero'),
+            ('Correos Inbox Matías', '/correos-matias'),
+            ('Cuentas Ranked Ready Matías', '/cuentas-ranked-matias'),
             ('Correos Inbox Comprados', '/correos-inbox-comprados'),
             ('Cuentas Ranked IC', '/cuentas-ranked-ic'),
             ('Cuentas para Vender (Milcao)', '/cuentas-vender-milcao'),
@@ -888,6 +964,7 @@ def admin_secciones():
 @app.route('/historial-ganancias')
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def historial_ganancias():
     filtro = request.args.get('filtro', 'todos')
@@ -972,6 +1049,7 @@ def historial_ganancias():
 @app.route('/retirar-ganancias', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def retirar_ganancias():
     try:
@@ -1057,6 +1135,7 @@ def retirar_ganancias():
 @app.route('/registrar-boosteo', methods=['GET', 'POST'], endpoint='registrar')
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def registrar_boosteo():
     if request.method == 'POST':
@@ -1090,6 +1169,7 @@ def registrar_boosteo():
 @app.route('/editar/<int:boosteo_id>', methods=['GET', 'POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def editar_boosteo(boosteo_id):
     conexion = crear_conexion()
@@ -1129,6 +1209,7 @@ def editar_boosteo(boosteo_id):
 @app.route('/eliminar/<int:boosteo_id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_boosteo(boosteo_id):
     conexion = crear_conexion()
@@ -1157,6 +1238,7 @@ def eliminar_boosteo(boosteo_id):
 @app.route('/mis-boosteos')
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def mis_boosteos():
     conexion = crear_conexion()
@@ -1183,6 +1265,7 @@ def mis_boosteos():
 @app.route('/todos-boosteos')
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def todos_boosteos():
     conexion = crear_conexion()
@@ -1236,6 +1319,7 @@ def todos_boosteos():
 @app.route('/cuentas-ranked-ready', methods=['GET', 'POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cuentas_ranked_ready():
     conexion = crear_conexion()
@@ -1303,6 +1387,7 @@ def cuentas_ranked_ready():
 @app.route('/cuentas-ranked-ready/editar/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def editar_cuenta_ranked(id):
     correo_cuenta = request.form.get('correo_cuenta')
@@ -1331,6 +1416,7 @@ def editar_cuenta_ranked(id):
 @app.route('/cuentas-ranked-ready/transferir-masivo', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def transferir_masivo_ranked():
     ids_seleccionados = request.form.getlist('seleccionados')
@@ -1405,6 +1491,7 @@ def transferir_masivo_ranked():
 @app.route('/cuentas-ranked-ready/estado/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_ranked(id):
     nuevo_estado = request.form.get('estado')
@@ -1425,6 +1512,7 @@ def cambiar_estado_cuenta_ranked(id):
 @app.route('/cuentas-ranked-ready/eliminar/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_cuenta_ranked(id):
     conexion = crear_conexion()
@@ -1448,6 +1536,7 @@ def eliminar_cuenta_ranked(id):
 @app.route('/correos-inbox', methods=['GET', 'POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 def correos_inbox():
     conexion = crear_conexion()
     if not conexion:
@@ -1526,6 +1615,8 @@ def correos_inbox():
 @app.route('/correos-inbox/editar/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
+@solo_correos_inbox_required
 def editar_correo_inbox(id):
     correo = request.form.get('correo')
     password_correo = request.form.get('password_correo')
@@ -1552,6 +1643,7 @@ def editar_correo_inbox(id):
 @app.route('/correos-inbox/transferir-masivo', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def transferir_masivo_correos():
     ids_seleccionados = request.form.getlist('seleccionados')
@@ -1578,6 +1670,11 @@ def transferir_masivo_correos():
                     "INSERT INTO correos_gero (correo, password_correo, proveedor, notas) VALUES (?, ?, ?, ?)",
                     (c['correo'], c['password_correo'], c['proveedor'], c['notas'])
                 )
+            elif destino == 'matias':
+                cursor.execute(
+                    "INSERT INTO correos_matias (correo, password_correo, proveedor, notas) VALUES (?, ?, ?, ?)",
+                    (c['correo'], c['password_correo'], c['proveedor'], c['notas'])
+                )
             else:
                 cursor.execute(
                     "INSERT INTO correos_inbox_comprados (correo, password_correo, proveedor, notas) VALUES (?, ?, ?, ?)",
@@ -1587,7 +1684,12 @@ def transferir_masivo_correos():
             contador += 1
 
         conexion.commit()
-        nombre_dest = 'Correos Gero' if destino == 'gero' else 'Correos Inbox Comprados'
+        if destino == 'gero':
+            nombre_dest = 'Correos Gero'
+        elif destino == 'matias':
+            nombre_dest = 'Correos Inbox Matías'
+        else:
+            nombre_dest = 'Correos Inbox Comprados'
         flash(f'{contador} correo(s) transferido(s) a {nombre_dest}', 'success')
     finally:
         cursor.close()
@@ -1597,6 +1699,7 @@ def transferir_masivo_correos():
 @app.route('/correos-inbox/eliminar/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_correo_inbox(id):
     conexion = crear_conexion()
@@ -1616,6 +1719,7 @@ def eliminar_correo_inbox(id):
 @app.route('/correos-inbox/a-ranked/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def convertir_correo_ranked(id):
     precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
@@ -1663,6 +1767,7 @@ def convertir_correo_ranked(id):
 @app.route('/correos-inbox/convertir-masivo', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def convertir_masivo_ranked():
     ids_seleccionados = request.form.getlist('seleccionados')
@@ -1714,12 +1819,13 @@ def convertir_masivo_ranked():
     return redirect(url_for('correos_inbox'))
 
 # ============================================================================
-# SECCIONES NUEVAS: CORREOS GERO, CUENTAS RANKED GERO Y COMPRADOS / IC
+# SECCIONES NUEVAS: CORREOS GERO, CUENTAS RANKED GERO, MATÍAS Y COMPRADOS / IC
 # ============================================================================
 
 @app.route('/correos-gero', methods=['GET', 'POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def correos_gero():
     conexion = crear_conexion()
@@ -1778,6 +1884,7 @@ def correos_gero():
 @app.route('/correos-gero/a-ranked/<int:id>', methods=['POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def convertir_correo_gero_ranked(id):
     precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
@@ -1808,6 +1915,7 @@ def convertir_correo_gero_ranked(id):
 @app.route('/correos-gero/convertir-masivo', methods=['POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def convertir_masivo_gero_ranked():
     ids_seleccionados = request.form.getlist('seleccionados')
@@ -1847,6 +1955,7 @@ def convertir_masivo_gero_ranked():
 @app.route('/correos-gero/eliminar/<int:id>', methods=['POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_correo_gero(id):
     conexion = crear_conexion()
@@ -1866,6 +1975,7 @@ def eliminar_correo_gero(id):
 @app.route('/cuentas-ranked-gero', methods=['GET', 'POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cuentas_ranked_gero():
     conexion = crear_conexion()
@@ -1914,6 +2024,7 @@ def cuentas_ranked_gero():
 @app.route('/cuentas-ranked-gero/editar/<int:id>', methods=['POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def editar_cuenta_ranked_gero(id):
     correo_cuenta = (request.form.get('correo_cuenta') or '').strip()
@@ -1942,6 +2053,7 @@ def editar_cuenta_ranked_gero(id):
 @app.route('/cuentas-ranked-gero/transferir-masivo', methods=['POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def transferir_masivo_ranked_gero():
     ids_seleccionados = request.form.getlist('seleccionados')
@@ -2011,6 +2123,7 @@ def transferir_masivo_ranked_gero():
 @app.route('/cuentas-ranked-gero/estado/<int:id>', methods=['POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_ranked_gero(id):
     nuevo_estado = request.form.get('estado')
@@ -2031,6 +2144,7 @@ def cambiar_estado_cuenta_ranked_gero(id):
 @app.route('/cuentas-ranked-gero/eliminar/<int:id>', methods=['POST'])
 @login_required
 @permiso_gero_secciones_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_cuenta_ranked_gero(id):
     conexion = crear_conexion()
@@ -2047,9 +2161,275 @@ def eliminar_cuenta_ranked_gero(id):
         conexion.close()
     return redirect(url_for('cuentas_ranked_gero'))
 
+# --- SECCIÓN MATÍAS (SOLO CORREOS INBOX + CUENTAS RANKED READY; SIN VENTAS) ---
+
+@app.route('/correos-matias', methods=['GET', 'POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def correos_matias():
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return _redirigir_usuario_restringido()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            correo = request.form.get('correo')
+            password_correo = request.form.get('password_correo')
+            proveedor = request.form.get('proveedor', 'inbox.eu')
+            notas_usuario = (request.form.get('notas') or '').strip()
+            usuario_actual = session.get('username', 'matias')
+            notas_finales = notas_usuario if notas_usuario else f"Subido por: {usuario_actual}"
+
+            cursor.execute(
+                "INSERT INTO correos_matias (correo, password_correo, proveedor, notas) VALUES (?, ?, ?, ?)",
+                (correo, password_correo, proveedor, notas_finales)
+            )
+            conexion.commit()
+            flash('Correo registrado en Inbox Matías', 'success')
+            return redirect(url_for('correos_matias'))
+
+        cursor.execute('SELECT * FROM correos_matias ORDER BY fecha_registro DESC')
+        correos = cursor.fetchall()
+
+        cursor.execute('SELECT usuario_cuenta, estado FROM cuentas_ranked_matias')
+        estados_ranked = {}
+        for row in cursor.fetchall():
+            clave = (row['usuario_cuenta'] or '').strip().lower()
+            if row['estado'] == 'Vendida':
+                estados_ranked[clave] = 'Vendida'
+            elif clave not in estados_ranked:
+                estados_ranked[clave] = row['estado']
+
+        total_correos = len(correos)
+        total_vendidas = sum(
+            1 for item in correos
+            if estados_ranked.get((item['correo'] or '').strip().lower()) == 'Vendida'
+            or 'vendida' in (item['notas'] or '').lower()
+        )
+        total_no_vendidas = total_correos - total_vendidas
+
+        return render_template(
+            'correos_matias.html',
+            correos=correos,
+            total_correos=total_correos,
+            total_vendidas=total_vendidas,
+            total_no_vendidas=total_no_vendidas,
+            es_solo_matias=es_solo_matias(),
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/correos-matias/a-ranked/<int:id>', methods=['POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def convertir_correo_matias_ranked(id):
+    precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
+    usuario_actual = session.get('username', 'matias')
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_matias'))
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT * FROM correos_matias WHERE id = ?", (id,))
+        correo_obj = cursor.fetchone()
+        if correo_obj:
+            nota_base = (correo_obj['notas'] or '').strip()
+            nota_final = nota_base if nota_base else f"Subido por: {usuario_actual}"
+            cursor.execute(
+                "INSERT INTO cuentas_ranked_matias (usuario_cuenta, password_cuenta, nivel, precio, estado, notas) VALUES (?, ?, '', ?, 'No Usada', ?)",
+                (correo_obj['correo'], correo_obj['password_correo'], precio, nota_final)
+            )
+            cursor.execute("DELETE FROM correos_matias WHERE id = ?", (id,))
+            conexion.commit()
+            flash('Cuenta movida a Ranked Ready Matías', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_matias'))
+
+@app.route('/correos-matias/convertir-masivo', methods=['POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def convertir_masivo_matias_ranked():
+    ids_seleccionados = request.form.getlist('seleccionados')
+    precio_general = _parse_precio(request.form.get('precio_general'), 0.0)
+    usuario_actual = session.get('username', 'matias')
+
+    if not ids_seleccionados:
+        flash('No seleccionaste ningún correo', 'error')
+        return redirect(url_for('correos_matias'))
+
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_matias'))
+    cursor = conexion.cursor()
+    try:
+        contador = 0
+        for correo_id in ids_seleccionados:
+            cursor.execute("SELECT * FROM correos_matias WHERE id = ?", (correo_id,))
+            correo_obj = cursor.fetchone()
+            if correo_obj:
+                nota_base = (correo_obj['notas'] or '').strip()
+                nota_final = nota_base if nota_base else f"Subido por: {usuario_actual}"
+                cursor.execute(
+                    "INSERT INTO cuentas_ranked_matias (usuario_cuenta, password_cuenta, nivel, precio, estado, notas) VALUES (?, ?, '', ?, 'No Usada', ?)",
+                    (correo_obj['correo'], correo_obj['password_correo'], precio_general, nota_final)
+                )
+                cursor.execute("DELETE FROM correos_matias WHERE id = ?", (correo_id,))
+                contador += 1
+        conexion.commit()
+        flash(f'{contador} cuenta(s) movida(s) a Ranked Ready Matías', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_matias'))
+
+@app.route('/correos-matias/eliminar/<int:id>', methods=['POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def eliminar_correo_matias(id):
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('correos_matias'))
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM correos_matias WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Correo eliminado', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('correos_matias'))
+
+@app.route('/cuentas-ranked-matias', methods=['GET', 'POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def cuentas_ranked_matias():
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return _redirigir_usuario_restringido()
+    cursor = conexion.cursor()
+    try:
+        if request.method == 'POST':
+            correo_cuenta = request.form.get('correo_cuenta')
+            password_cuenta = request.form.get('password_cuenta')
+            precio = _parse_precio(request.form.get('precio'), 0.0)
+            estado = request.form.get('estado', 'No Usada')
+            notas_ingresadas = (request.form.get('notas') or '').strip()
+            usuario_actual = session.get('username', 'matias')
+            notas_finales = notas_ingresadas if notas_ingresadas else f"Subido por: {usuario_actual}"
+
+            cursor.execute(
+                "INSERT INTO cuentas_ranked_matias (usuario_cuenta, password_cuenta, nivel, precio, estado, notas) VALUES (?, ?, '', ?, ?, ?)",
+                (correo_cuenta, password_cuenta, precio, estado, notas_finales)
+            )
+            conexion.commit()
+            flash('Cuenta registrada correctamente', 'success')
+            return redirect(url_for('cuentas_ranked_matias'))
+
+        cursor.execute('SELECT * FROM cuentas_ranked_matias ORDER BY fecha_creacion DESC')
+        cuentas = cursor.fetchall()
+
+        total_cuentas = len(cuentas)
+        total_vendidas = sum(1 for c in cuentas if c['estado'] == 'Vendida')
+        total_no_vendidas = sum(1 for c in cuentas if c['estado'] != 'Vendida')
+        total_precio_activo = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
+
+        return render_template(
+            'cuentas_ranked_matias.html',
+            cuentas=cuentas,
+            total_precio_activo=total_precio_activo,
+            total_cuentas=total_cuentas,
+            total_vendidas=total_vendidas,
+            total_no_vendidas=total_no_vendidas,
+            es_solo_matias=es_solo_matias(),
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+
+@app.route('/cuentas-ranked-matias/editar/<int:id>', methods=['POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def editar_cuenta_ranked_matias(id):
+    correo_cuenta = (request.form.get('correo_cuenta') or '').strip()
+    password_cuenta = (request.form.get('password_cuenta') or '').strip()
+    precio = _parse_precio(request.form.get('precio'), 0.0)
+    estado = request.form.get('estado', 'No Usada')
+    notas = (request.form.get('notas') or '').strip()
+
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_matias'))
+    cursor = conexion.cursor()
+    try:
+        cursor.execute(
+            "UPDATE cuentas_ranked_matias SET usuario_cuenta = ?, password_cuenta = ?, precio = ?, estado = ?, notas = ? WHERE id = ?",
+            (correo_cuenta, password_cuenta, precio, estado, notas, id)
+        )
+        conexion.commit()
+        flash('Cuenta Matías actualizada correctamente', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_matias'))
+
+@app.route('/cuentas-ranked-matias/estado/<int:id>', methods=['POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def cambiar_estado_cuenta_ranked_matias(id):
+    nuevo_estado = request.form.get('estado')
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_matias'))
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("UPDATE cuentas_ranked_matias SET estado = ? WHERE id = ?", (nuevo_estado, id))
+        conexion.commit()
+        flash(f'Estado actualizado a: {nuevo_estado}', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_matias'))
+
+@app.route('/cuentas-ranked-matias/eliminar/<int:id>', methods=['POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def eliminar_cuenta_ranked_matias(id):
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_matias'))
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM cuentas_ranked_matias WHERE id = ?", (id,))
+        conexion.commit()
+        flash('Cuenta eliminada', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_matias'))
+
 @app.route('/correos-inbox-comprados', methods=['GET', 'POST'])
 @login_required
 @permiso_inbox_comprados_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def correos_inbox_comprados():
     conexion = crear_conexion()
@@ -2088,6 +2468,7 @@ def correos_inbox_comprados():
 @app.route('/correos-inbox-comprados/toggle-problema/<int:id>', methods=['POST'])
 @login_required
 @permiso_inbox_comprados_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def toggle_problema_correo_comprado(id):
     conexion = crear_conexion()
@@ -2120,6 +2501,7 @@ def toggle_problema_correo_comprado(id):
 @app.route('/correos-inbox-comprados/editar-nota/<int:id>', methods=['POST'])
 @login_required
 @permiso_inbox_comprados_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def editar_nota_correo_comprado(id):
     nota = (request.form.get('notas') or '').strip()
@@ -2140,6 +2522,7 @@ def editar_nota_correo_comprado(id):
 @app.route('/correos-inbox-comprados/a-ranked-ic/<int:id>', methods=['POST'])
 @login_required
 @permiso_inbox_comprados_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def enviar_correo_comprado_ranked_ic(id):
     precio = _parse_precio(request.form.get('precio_ranked'), 0.0)
@@ -2183,6 +2566,7 @@ def enviar_correo_comprado_ranked_ic(id):
 @app.route('/correos-inbox-comprados/enviar-masivo-ranked-ic', methods=['POST'])
 @login_required
 @permiso_inbox_comprados_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def enviar_masivo_comprados_ranked_ic():
     ids_seleccionados = request.form.getlist('seleccionados')
@@ -2234,6 +2618,7 @@ def enviar_masivo_comprados_ranked_ic():
 @app.route('/correos-inbox-comprados/eliminar/<int:id>', methods=['POST'])
 @login_required
 @permiso_inbox_comprados_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_correo_comprado(id):
     conexion = crear_conexion()
@@ -2253,6 +2638,7 @@ def eliminar_correo_comprado(id):
 @app.route('/cuentas-ranked-ic', methods=['GET', 'POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cuentas_ranked_ic():
     conexion = crear_conexion()
@@ -2300,6 +2686,7 @@ def cuentas_ranked_ic():
 @app.route('/cuentas-ranked-ic/a-venta-milcao/<int:id>', methods=['POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def enviar_cuenta_ic_a_venta_milcao(id):
     rango = (request.form.get('rango') or '').strip()
@@ -2352,6 +2739,7 @@ def enviar_cuenta_ic_a_venta_milcao(id):
 @app.route('/cuentas-ranked-ic/enviar-masivo-venta-milcao', methods=['POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def enviar_masivo_ic_a_venta_milcao():
     ids_seleccionados = request.form.getlist('seleccionados')
@@ -2408,6 +2796,7 @@ def enviar_masivo_ic_a_venta_milcao():
 @app.route('/cuentas-ranked-ic/estado/<int:id>', methods=['POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_ranked_ic(id):
     nuevo_estado = request.form.get('estado', 'No Usada')
@@ -2428,6 +2817,7 @@ def cambiar_estado_cuenta_ranked_ic(id):
 @app.route('/cuentas-ranked-ic/eliminar/<int:id>', methods=['POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_cuenta_ranked_ic(id):
     conexion = crear_conexion()
@@ -2447,6 +2837,7 @@ def eliminar_cuenta_ranked_ic(id):
 @app.route('/cuentas-vender-milcao', methods=['GET', 'POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cuentas_vender_milcao():
     conexion = crear_conexion()
@@ -2513,6 +2904,7 @@ def cuentas_vender_milcao():
 @app.route('/cuentas-vender-milcao/editar/<int:id>', methods=['POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def editar_cuenta_venta_milcao(id):
     titulo = (request.form.get('titulo') or '').strip()
@@ -2546,6 +2938,7 @@ def editar_cuenta_venta_milcao(id):
 @app.route('/cuentas-vender-milcao/estado/<int:id>', methods=['POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_venta_milcao(id):
     nuevo_estado = request.form.get('estado', 'Por Vender')
@@ -2566,6 +2959,7 @@ def cambiar_estado_cuenta_venta_milcao(id):
 @app.route('/cuentas-vender-milcao/eliminar/<int:id>', methods=['POST'])
 @login_required
 @permiso_ic_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_cuenta_venta_milcao(id):
     conexion = crear_conexion()
@@ -2589,6 +2983,7 @@ def eliminar_cuenta_venta_milcao(id):
 @app.route('/cuentas-vender', methods=['GET', 'POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cuentas_vender():
     conexion = crear_conexion()
@@ -2650,6 +3045,7 @@ def cuentas_vender():
 @app.route('/cuentas-vender/editar/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def editar_cuenta_venta(id):
     if not puede_agregar_cuentas_venta():
@@ -2693,6 +3089,7 @@ def editar_cuenta_venta(id):
 @app.route('/cuentas-vender/estado/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_venta(id):
     nuevo_estado = request.form.get('estado', 'Por Vender')
@@ -2713,6 +3110,7 @@ def cambiar_estado_cuenta_venta(id):
 @app.route('/cuentas-vender/eliminar/<int:id>', methods=['POST'])
 @login_required
 @bloquear_si_es_gero
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_cuenta_venta(id):
     conexion = crear_conexion()
@@ -2731,6 +3129,7 @@ def eliminar_cuenta_venta(id):
 
 @app.route('/cuentas-vender-gero', methods=['GET', 'POST'])
 @login_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cuentas_vender_gero():
     if usuario_actual_nombre() != 'gero':
@@ -2782,6 +3181,7 @@ def cuentas_vender_gero():
 
 @app.route('/cuentas-vender-gero/editar/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def editar_cuenta_venta_gero(id):
     if usuario_actual_nombre() != 'gero':
@@ -2816,6 +3216,7 @@ def editar_cuenta_venta_gero(id):
 
 @app.route('/cuentas-vender-gero/estado/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def cambiar_estado_cuenta_venta_gero(id):
     if usuario_actual_nombre() != 'gero':
@@ -2837,6 +3238,7 @@ def cambiar_estado_cuenta_venta_gero(id):
 
 @app.route('/cuentas-vender-gero/eliminar/<int:id>', methods=['POST'])
 @login_required
+@bloquear_si_es_matias
 @solo_correos_inbox_required
 def eliminar_cuenta_venta_gero(id):
     if usuario_actual_nombre() != 'gero':
@@ -2977,6 +3379,28 @@ def inicializar_base_datos():
             )
         ''')
         cursor.execute('''
+            CREATE TABLE IF NOT EXISTS correos_matias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                correo TEXT NOT NULL,
+                password_correo TEXT NOT NULL,
+                proveedor TEXT,
+                notas TEXT,
+                fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cuentas_ranked_matias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_cuenta TEXT NOT NULL,
+                password_cuenta TEXT NOT NULL,
+                nivel TEXT,
+                precio REAL DEFAULT 0.0,
+                estado TEXT DEFAULT 'No Usada',
+                notas TEXT,
+                fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
             CREATE TABLE IF NOT EXISTS correos_inbox_comprados (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 correo TEXT NOT NULL,
@@ -3097,6 +3521,7 @@ def inicializar_base_datos():
             {'u': 'milcao', 'p': 'milcao123', 'n': 'milcao', 'a': 0},
             {'u': 'pache', 'p': 'pache123', 'n': 'pache', 'a': 0},
             {'u': 'gero', 'p': 'gero123', 'n': 'gero', 'a': 0},
+            {'u': 'matias', 'p': 'matias123', 'n': 'matias', 'a': 0},
         ]
 
         for user in usuarios_lista:

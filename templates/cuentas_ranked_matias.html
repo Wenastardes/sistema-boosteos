@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title %}Cuentas Ranked Ready Matías - Sistema de Boosteos{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h2 class="fw-bold text-white mb-0">
+                <i class="fas fa-shield-alt text-warning me-2"></i> Cuentas Ranked Ready Matías
+            </h2>
+            <small class="text-white-50">Inventario de cuentas ranked ready de Matías (sin sección de ventas)</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('correos_matias') }}" class="btn btn-danger rounded-pill fw-semibold px-3">
+                <i class="fas fa-inbox me-1"></i> Correos Inbox Matías
+            </a>
+            {% if not es_solo_matias %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-light rounded-pill fw-semibold px-3">
+                <i class="fas fa-arrow-left me-1"></i> Dashboard
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 rounded-4 shadow-sm bg-primary text-white">
+                <div class="card-body p-3">
+                    <small class="text-white-50">Total Cuentas</small>
+                    <h3 class="fw-bold mb-0">{{ total_cuentas }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 rounded-4 shadow-sm bg-success text-white">
+                <div class="card-body p-3">
+                    <small class="text-white-50">No Vendidas</small>
+                    <h3 class="fw-bold mb-0">{{ total_no_vendidas }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 rounded-4 shadow-sm bg-secondary text-white">
+                <div class="card-body p-3">
+                    <small class="text-white-50">Vendidas</small>
+                    <h3 class="fw-bold mb-0">{{ total_vendidas }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 rounded-4 shadow-sm bg-warning text-dark">
+                <div class="card-body p-3">
+                    <small class="text-dark-50">Valor Activo</small>
+                    <h3 class="fw-bold mb-0">${{ "%.2f"|format(total_precio_activo|float) }}</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 rounded-4 shadow-sm mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-plus-circle text-warning me-2"></i>Registrar Cuenta Ranked Ready</h5>
+            <form method="post" action="{{ url_for('cuentas_ranked_matias') }}" class="row g-3">
+                <div class="col-md-3">
+                    <input type="text" name="correo_cuenta" class="form-control" placeholder="Usuario / Correo" required>
+                </div>
+                <div class="col-md-3">
+                    <input type="text" name="password_cuenta" class="form-control" placeholder="Contraseña" required>
+                </div>
+                <div class="col-md-2">
+                    <input type="number" step="0.01" min="0" name="precio" class="form-control" placeholder="Precio ($)" value="0">
+                </div>
+                <div class="col-md-2">
+                    <select name="estado" class="form-select">
+                        <option value="No Usada">No Usada</option>
+                        <option value="En Uso">En Uso</option>
+                        <option value="Vendida">Vendida</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-warning text-dark w-100 fw-semibold">Guardar</button>
+                </div>
+                <div class="col-12">
+                    <input type="text" name="notas" class="form-control" placeholder="Notas (opcional)">
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 rounded-4 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Cuenta</th>
+                        <th>Contraseña</th>
+                        <th>Precio</th>
+                        <th>Estado</th>
+                        <th>Notas</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in cuentas %}
+                    <tr>
+                        <td class="fw-semibold">{{ c['usuario_cuenta'] }}</td>
+                        <td><code>{{ c['password_cuenta'] }}</code></td>
+                        <td>${{ "%.2f"|format((c['precio'] or 0)|float) }}</td>
+                        <td>
+                            <form method="post" action="{{ url_for('cambiar_estado_cuenta_ranked_matias', id=c['id']) }}" class="d-inline">
+                                <select name="estado" class="form-select form-select-sm d-inline w-auto" onchange="this.form.submit()">
+                                    <option value="No Usada" {% if c['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
+                                    <option value="En Uso" {% if c['estado'] == 'En Uso' %}selected{% endif %}>En Uso</option>
+                                    <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
+                                </select>
+                            </form>
+                        </td>
+                        <td>{{ c['notas'] or '-' }}</td>
+                        <td class="text-end">
+                            <form method="post" action="{{ url_for('eliminar_cuenta_ranked_matias', id=c['id']) }}" class="d-inline" onsubmit="return confirm('¿Eliminar esta cuenta?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">No hay cuentas ranked ready para Matías.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
