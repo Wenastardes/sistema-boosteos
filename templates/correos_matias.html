@@ -104,8 +104,28 @@
                         {% for c in correos %}
                         <tr>
                             <td><input type="checkbox" name="seleccionados" value="{{ c['id'] }}" class="chk-matias"></td>
-                            <td class="fw-semibold">{{ c['correo'] }}</td>
-                            <td><code>{{ c['password_correo'] }}</code></td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-semibold">{{ c['correo'] }}</span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                        data-copy="{{ c['correo'] }}"
+                                        onclick="copiarTexto(this)"
+                                        title="Copiar correo">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <code>{{ c['password_correo'] }}</code>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                        data-copy="{{ c['password_correo'] }}"
+                                        onclick="copiarTexto(this)"
+                                        title="Copiar contraseña">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
+                            </td>
                             <td>{{ c['proveedor'] or '-' }}</td>
                             <td>{{ c['notas'] or '-' }}</td>
                             <td class="small text-muted">{{ c['fecha_registro'] }}</td>
@@ -138,6 +158,44 @@
         checkAllMatias.addEventListener('change', () => {
             document.querySelectorAll('.chk-matias').forEach(chk => chk.checked = checkAllMatias.checked);
         });
+    }
+
+    function copiarTexto(btn) {
+        const texto = btn.getAttribute('data-copy') || '';
+        const iconoOriginal = btn.innerHTML;
+
+        const mostrarOk = () => {
+            btn.classList.remove('btn-outline-secondary');
+            btn.classList.add('btn-success');
+            btn.innerHTML = '<i class="fas fa-check"></i>';
+            setTimeout(() => {
+                btn.classList.remove('btn-success');
+                btn.classList.add('btn-outline-secondary');
+                btn.innerHTML = iconoOriginal;
+            }, 1200);
+        };
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(texto).then(mostrarOk).catch(() => copiarFallback(texto, mostrarOk));
+        } else {
+            copiarFallback(texto, mostrarOk);
+        }
+    }
+
+    function copiarFallback(texto, callback) {
+        const temp = document.createElement('textarea');
+        temp.value = texto;
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+        document.body.appendChild(temp);
+        temp.focus();
+        temp.select();
+        try {
+            document.execCommand('copy');
+            callback();
+        } finally {
+            document.body.removeChild(temp);
+        }
     }
 </script>
 {% endblock %}
