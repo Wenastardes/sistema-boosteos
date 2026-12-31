@@ -7,7 +7,18 @@ from types import SimpleNamespace
 from datetime import timedelta
 from functools import wraps
 import os
+from eldorado_seller_api import EldoradoSellerAPI
 
+eldorado_api = EldoradoSellerAPI()
+
+@app.route('/api/eldorado/status')
+@login_required
+def eldorado_api_status():
+    try:
+        info = eldorado_api.test_auth()
+        return jsonify(info), 200
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'tu_clave_secreta_muy_segura_12345')
 app.permanent_session_lifetime = timedelta(days=30)
