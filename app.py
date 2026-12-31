@@ -8,6 +8,14 @@ from datetime import timedelta
 from functools import wraps
 import os
 from eldorado_seller_api import EldoradoSellerAPI
+app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY', 'tu_clave_secreta_muy_segura_12345')
+app.permanent_session_lifetime = timedelta(days=30)
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_NAME = os.path.join(BASE_DIR, 'database.db')
 
 eldorado_api = EldoradoSellerAPI()
 
@@ -19,15 +27,6 @@ def eldorado_api_status():
         return jsonify(info), 200
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
-app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'tu_clave_secreta_muy_segura_12345')
-app.permanent_session_lifetime = timedelta(days=30)
-app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-app.config['SESSION_COOKIE_HTTPONLY'] = True
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_NAME = os.path.join(BASE_DIR, 'database.db')
-
 # ============================================================================
 # FUNCIONES DE BASE DE DATOS Y ESTADÍSTICAS
 # ============================================================================
