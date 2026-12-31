@@ -8,6 +8,8 @@ from datetime import timedelta
 from functools import wraps
 import os
 from eldorado_seller_api import EldoradoSellerAPI
+import json
+from datetime import datetime, timezone
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'tu_clave_secreta_muy_segura_12345')
 app.permanent_session_lifetime = timedelta(days=30)
@@ -3387,6 +3389,177 @@ def eldorado_api_status():
         return jsonify(info), 200
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
+
+def _eldorado_now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _extract_eldorado_items(data):
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        return data.get("results") or data.get("items") or data.get("data") or []
+    return []
+
+
+@app.route('/api/eldorado/sync/orders', methods=['POST'])
+@login_required
+def eldorado_sync_orders():
+    conexion = crear_conexion()
+    if not conexion:
+        return jsonify({"ok": False, "error": "Error al conectar con la base de datos"}), 500
+    cursor = conexion.cursor()
+    try:
+        data = eldorado_api.list_orders()
+        items = _extract_eldorado_items(data)
+        count = 0
+        for order in items:
+            if not isinstance(order, dict):
+                continue
+            oid = str(order.get("id") or order.get("orderId") or "").strip()
+            if not oid:
+                continue
+            cursor.execute(
+                """
+                INSERT INTO eldorado_orders (
+                    eldorado_order_id, buyer_name, game_name, offer_title,
+                    status, total_amount, raw_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(eldorado_order_id) DO UPDATE SET
+                    buyer_name = excluded.buyer_name,
+                    game_name = excluded.game_name,
+                    offer_title = excluded.offer_title,
+                    status = excluded.status,
+                    total_amount = excluded.total_amount,
+                    raw_json = excluded.raw_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    oid,
+                    order.get("buyerUsername") or order.get("buyer") or "",
+                    order.get("gameName") or order.get("game") or "",
+                    order.get("offerTitle") or order.get("title") or "",
+                    order.get("status") or "",
+                    _parse_precio(order.get("totalPrice") or order.get("price"), 0.0),
+                    json.dumps(order, ensure_ascii=False),
+                    _eldorado_now_iso(),
+                ),
+            )
+            count += 1
+        cursor.execute(
+            """
+            INSERT INTO eldorado_sync_state (entity, last_sync_at, last_status, last_error)
+            VALUES ('orders', ?, 'ok', NULL)
+            ON CONFLICT(entity) DO UPDATE SET
+                last_sync_at = excluded.last_sync_at,
+                last_status = 'ok',
+                last_error = NULL
+            """,
+            (_eldorado_now_iso(),),
+        )
+        conexion.commit()
+        return jsonify({"ok": True, "synced_orders": count}), 200
+    except Exception as e:
+        cursor.execute(
+            """
+            INSERT INTO eldorado_sync_state (entity, last_sync_at, last_status, last_error)
+            VALUES ('orders', ?, 'error', ?)
+            ON CONFLICT(entity) DO UPDATE SET
+                last_sync_at = excluded.last_sync_at,
+                last_status = 'error',
+                last_error = excluded.last_error
+            """,
+            (_eldorado_now_iso(), str(e)[:500]),
+        )
+        conexion.commit()
+        return jsonify({"ok": False, "error": str(e)}), 500
+    finally:
+        cursor.close()
+        conexion.close()
+
+
+@app.route('/api/eldorado/orders/<order_id>/deliver', methods=['POST'])
+@login_required
+def eldorado_deliver_order(order_id):
+    payload = request.get_json(silent=True) or {}
+    try:
+        res = eldorado_api.deliver_order(order_id, payload)
+        return jsonify({"ok": True, "result": res}), 200
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/eldorado/sync/offers', methods=['POST'])
+@login_required
+def eldorado_sync_offers():
+    conexion = crear_conexion()
+    if not conexion:
+        return jsonify({"ok": False, "error": "Error al conectar con la base de datos"}), 500
+    cursor = conexion.cursor()
+    try:
+        data = eldorado_api.list_offers()
+        items = _extract_eldorado_items(data)
+        count = 0
+        for offer in items:
+            if not isinstance(offer, dict):
+                continue
+            of_id = str(offer.get("id") or offer.get("offerId") or "").strip()
+            if not of_id:
+                continue
+            cursor.execute(
+                """
+                INSERT INTO eldorado_offers (
+                    eldorado_offer_id, title, price, stock, status, raw_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(eldorado_offer_id) DO UPDATE SET
+                    title = excluded.title,
+                    price = excluded.price,
+                    stock = excluded.stock,
+                    status = excluded.status,
+                    raw_json = excluded.raw_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    of_id,
+                    offer.get("title") or offer.get("name") or "",
+                    _parse_precio(offer.get("price"), 0.0),
+                    int(offer.get("stock") or offer.get("quantity") or 0),
+                    offer.get("status") or "",
+                    json.dumps(offer, ensure_ascii=False),
+                    _eldorado_now_iso(),
+                ),
+            )
+            count += 1
+        cursor.execute(
+            """
+            INSERT INTO eldorado_sync_state (entity, last_sync_at, last_status, last_error)
+            VALUES ('offers', ?, 'ok', NULL)
+            ON CONFLICT(entity) DO UPDATE SET
+                last_sync_at = excluded.last_sync_at,
+                last_status = 'ok',
+                last_error = NULL
+            """,
+            (_eldorado_now_iso(),),
+        )
+        conexion.commit()
+        return jsonify({"ok": True, "synced_offers": count}), 200
+    except Exception as e:
+        cursor.execute(
+            """
+            INSERT INTO eldorado_sync_state (entity, last_sync_at, last_status, last_error)
+            VALUES ('offers', ?, 'error', ?)
+            ON CONFLICT(entity) DO UPDATE SET
+                last_sync_at = excluded.last_sync_at,
+                last_status = 'error',
+                last_error = excluded.last_error
+            """,
+            (_eldorado_now_iso(), str(e)[:500]),
+        )
+        conexion.commit()
+        return jsonify({"ok": False, "error": str(e)}), 500
+    finally:
+        cursor.close()
+        conexion.close()
 def inicializar_base_datos():
     conexion = crear_conexion()
     if not conexion:
@@ -3585,6 +3758,38 @@ def inicializar_base_datos():
                 url_destino TEXT NOT NULL,
                 icono TEXT DEFAULT 'fas fa-link',
                 FOREIGN KEY (seccion_id) REFERENCES secciones_custom(id) ON DELETE CASCADE
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS eldorado_sync_state (
+                entity TEXT PRIMARY KEY,
+                last_sync_at TEXT,
+                last_status TEXT,
+                last_error TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS eldorado_orders (
+                eldorado_order_id TEXT PRIMARY KEY,
+                buyer_name TEXT,
+                game_name TEXT,
+                offer_title TEXT,
+                status TEXT,
+                total_amount REAL,
+                raw_json TEXT,
+                local_boost_id INTEGER,
+                updated_at TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS eldorado_offers (
+                eldorado_offer_id TEXT PRIMARY KEY,
+                title TEXT,
+                price REAL,
+                stock INTEGER,
+                status TEXT,
+                raw_json TEXT,
+                updated_at TEXT
             )
         ''')
 
