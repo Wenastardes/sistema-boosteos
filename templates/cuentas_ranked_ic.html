@@ -32,6 +32,14 @@
             </div>
         </div>
         <div class="col-md-4">
+            <div class="card h-100 border-0 shadow-sm text-white" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                <div class="card-body">
+                    <small class="text-white-50 fw-semibold">Ganancia Eldorado (-10%)</small>
+                    <h3 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_eldorado|float) }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
             <div class="card h-100">
                 <div class="card-body">
                     <small class="text-muted fw-semibold">Total Cuentas IC</small>
@@ -80,13 +88,32 @@
 
     <form id="formMasivoVentaMilcao" method="POST" action="{{ url_for('enviar_masivo_ic_a_venta_milcao') }}">
         <div class="card mb-3">
-            <div class="card-body py-3 px-4 d-flex flex-wrap align-items-center gap-2">
-                <span class="small fw-bold"><i class="fas fa-tags text-success me-1"></i>Enviar seleccionadas a Cuentas para Vender (Milcao):</span>
-                <input type="text" name="rango_general" class="form-control form-control-sm" style="width: 170px;" placeholder="Rango (ej: GC1)" required>
-                <input type="text" name="precio_general" class="form-control form-control-sm" style="width: 120px;" placeholder="Precio (opcional)">
-                <button type="submit" class="btn btn-success btn-sm rounded-pill fw-semibold px-3">
-                    <i class="fas fa-paper-plane me-1"></i>Mover a Ventas Milcao
-                </button>
+            <div class="card-body py-3 px-4 d-flex flex-column gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-bold"><i class="fas fa-tags text-success me-1"></i>Enviar seleccionadas a Cuentas para Vender (Milcao):</span>
+                    <input type="text" name="rango_general" class="form-control form-control-sm" style="width: 170px;" placeholder="Rango (ej: GC1)">
+                    <input type="text" name="precio_general" class="form-control form-control-sm" style="width: 120px;" placeholder="Precio (opcional)">
+                    <button type="submit" class="btn btn-success btn-sm rounded-pill fw-semibold px-3">
+                        <i class="fas fa-paper-plane me-1"></i>Mover a Ventas Milcao
+                    </button>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
+                    <span class="small fw-bold"><i class="fas fa-dollar-sign text-warning me-1"></i>Actualizar precios:</span>
+                    <input type="number" step="0.01" min="0" name="nuevo_precio" class="form-control form-control-sm" style="width: 150px;" placeholder="Nuevo precio ($)">
+                    <button type="submit"
+                            formaction="{{ url_for('actualizar_precios_ranked_ic') }}"
+                            name="accion_precio" value="seleccionadas"
+                            class="btn btn-warning btn-sm text-dark rounded-pill fw-semibold px-3">
+                        <i class="fas fa-check-square me-1"></i>Cambiar precio a seleccionadas
+                    </button>
+                    <button type="submit"
+                            formaction="{{ url_for('actualizar_precios_ranked_ic') }}"
+                            name="accion_precio" value="todas"
+                            class="btn btn-primary btn-sm rounded-pill fw-semibold px-3"
+                            onclick="return confirm('¿Cambiar el precio a TODAS las cuentas Ranked IC?');">
+                        <i class="fas fa-layer-group me-1"></i>Cambiar precio a todas
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -210,20 +237,24 @@
     document.getElementById('checkTodosIC')?.addEventListener('change', function () {
         document.querySelectorAll('.chk-ic').forEach(chk => chk.checked = this.checked);
     });
+
     document.getElementById('formMasivoVentaMilcao')?.addEventListener('submit', function (e) {
-        if (document.querySelectorAll('.chk-ic:checked').length === 0) {
+        const submitter = e.submitter;
+        const esActualizarTodas = submitter && submitter.getAttribute('value') === 'todas';
+        if (!esActualizarTodas && document.querySelectorAll('.chk-ic:checked').length === 0) {
             e.preventDefault();
             alert('Selecciona al menos una cuenta Ranked IC.');
-    document.querySelectorAll('.js-estado-ic').forEach(sel => {
-    sel.addEventListener('change', function () {
-        const form = document.getElementById(this.dataset.formId);
-        if (!form) return;
-        const input = form.querySelector('input[name="estado"]');
-        if (input) input.value = this.value;
-        form.submit();
-    });
-});
         }
+    });
+
+    document.querySelectorAll('.js-estado-ic').forEach(sel => {
+        sel.addEventListener('change', function () {
+            const form = document.getElementById(this.dataset.formId);
+            if (!form) return;
+            const input = form.querySelector('input[name="estado"]');
+            if (input) input.value = this.value;
+            form.submit();
+        });
     });
 </script>
 {% endblock %}

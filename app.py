@@ -2345,11 +2345,13 @@ def cuentas_ranked_matias():
         total_vendidas = sum(1 for c in cuentas if c['estado'] == 'Vendida')
         total_no_vendidas = sum(1 for c in cuentas if c['estado'] != 'Vendida')
         total_precio_activo = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
+        ganancia_eldorado = total_precio_activo * 0.90
 
         return render_template(
             'cuentas_ranked_matias.html',
             cuentas=cuentas,
             total_precio_activo=total_precio_activo,
+            ganancia_eldorado=ganancia_eldorado,
             total_cuentas=total_cuentas,
             total_vendidas=total_vendidas,
             total_no_vendidas=total_no_vendidas,
@@ -2358,6 +2360,45 @@ def cuentas_ranked_matias():
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/cuentas-ranked-matias/actualizar-precios', methods=['POST'])
+@login_required
+@permiso_matias_secciones_required
+@solo_correos_inbox_required
+def actualizar_precios_ranked_matias():
+    accion = (request.form.get('accion_precio') or 'seleccionadas').strip().lower()
+    nuevo_precio = _parse_precio(request.form.get('nuevo_precio'), -1.0)
+    ids_seleccionados = request.form.getlist('seleccionados')
+
+    if nuevo_precio < 0:
+        flash('Ingresa un precio válido (0 o mayor)', 'error')
+        return redirect(url_for('cuentas_ranked_matias'))
+
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_matias'))
+    cursor = conexion.cursor()
+    try:
+        if accion == 'todas':
+            cursor.execute("UPDATE cuentas_ranked_matias SET precio = ?", (nuevo_precio,))
+            conexion.commit()
+            flash(f'Precio actualizado a ${nuevo_precio:.2f} en todas las cuentas de Matías', 'success')
+        else:
+            if not ids_seleccionados:
+                flash('Debes seleccionar al menos una cuenta para cambiar su precio', 'error')
+                return redirect(url_for('cuentas_ranked_matias'))
+            placeholders = ','.join(['?'] * len(ids_seleccionados))
+            cursor.execute(
+                f"UPDATE cuentas_ranked_matias SET precio = ? WHERE id IN ({placeholders})",
+                [nuevo_precio] + ids_seleccionados
+            )
+            conexion.commit()
+            flash(f'Precio actualizado a ${nuevo_precio:.2f} en {len(ids_seleccionados)} cuenta(s) seleccionada(s)', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_matias'))
 
 @app.route('/cuentas-ranked-matias/editar/<int:id>', methods=['POST'])
 @login_required
@@ -2674,14 +2715,57 @@ def cuentas_ranked_ic():
             cuentas.append(c_dict)
 
         total_precio_activo = sum(float(c['precio'] or 0.0) for c in cuentas if c['estado'] != 'Vendida')
+        ganancia_eldorado = total_precio_activo * 0.90
+
         return render_template(
             'cuentas_ranked_ic.html',
             cuentas=cuentas,
-            total_precio_activo=total_precio_activo
+            total_precio_activo=total_precio_activo,
+            ganancia_eldorado=ganancia_eldorado
         )
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/cuentas-ranked-ic/actualizar-precios', methods=['POST'])
+@login_required
+@permiso_ic_required
+@bloquear_si_es_matias
+@solo_correos_inbox_required
+def actualizar_precios_ranked_ic():
+    accion = (request.form.get('accion_precio') or 'seleccionadas').strip().lower()
+    nuevo_precio = _parse_precio(request.form.get('nuevo_precio'), -1.0)
+    ids_seleccionados = request.form.getlist('seleccionados')
+
+    if nuevo_precio < 0:
+        flash('Ingresa un precio válido (0 o mayor)', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
+
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('cuentas_ranked_ic'))
+    cursor = conexion.cursor()
+    try:
+        if accion == 'todas':
+            cursor.execute("UPDATE cuentas_ranked_ic SET precio = ?", (nuevo_precio,))
+            conexion.commit()
+            flash(f'Precio actualizado a ${nuevo_precio:.2f} en todas las cuentas Ranked IC', 'success')
+        else:
+            if not ids_seleccionados:
+                flash('Debes seleccionar al menos una cuenta para cambiar su precio', 'error')
+                return redirect(url_for('cuentas_ranked_ic'))
+            placeholders = ','.join(['?'] * len(ids_seleccionados))
+            cursor.execute(
+                f"UPDATE cuentas_ranked_ic SET precio = ? WHERE id IN ({placeholders})",
+                [nuevo_precio] + ids_seleccionados
+            )
+            conexion.commit()
+            flash(f'Precio actualizado a ${nuevo_precio:.2f} en {len(ids_seleccionados)} cuenta(s) seleccionada(s)', 'success')
+    finally:
+        cursor.close()
+        conexion.close()
+    return redirect(url_for('cuentas_ranked_ic'))
 
 @app.route('/cuentas-ranked-ic/a-venta-milcao/<int:id>', methods=['POST'])
 @login_required

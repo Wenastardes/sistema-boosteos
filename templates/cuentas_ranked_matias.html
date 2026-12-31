@@ -24,35 +24,43 @@
     </div>
 
     <div class="row g-3 mb-4">
-        <div class="col-md-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-primary text-white">
+        <div class="col-6 col-md-4 col-lg">
+            <div class="card border-0 rounded-4 shadow-sm bg-primary text-white h-100">
                 <div class="card-body p-3">
                     <small class="text-white-50">Total Cuentas</small>
                     <h3 class="fw-bold mb-0">{{ total_cuentas }}</h3>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-success text-white">
+        <div class="col-6 col-md-4 col-lg">
+            <div class="card border-0 rounded-4 shadow-sm bg-success text-white h-100">
                 <div class="card-body p-3">
                     <small class="text-white-50">No Vendidas</small>
                     <h3 class="fw-bold mb-0">{{ total_no_vendidas }}</h3>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-secondary text-white">
+        <div class="col-6 col-md-4 col-lg">
+            <div class="card border-0 rounded-4 shadow-sm bg-secondary text-white h-100">
                 <div class="card-body p-3">
                     <small class="text-white-50">Vendidas</small>
                     <h3 class="fw-bold mb-0">{{ total_vendidas }}</h3>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-warning text-dark">
+        <div class="col-6 col-md-6 col-lg">
+            <div class="card border-0 rounded-4 shadow-sm bg-warning text-dark h-100">
                 <div class="card-body p-3">
                     <small class="text-dark-50">Valor Activo</small>
                     <h3 class="fw-bold mb-0">${{ "%.2f"|format(total_precio_activo|float) }}</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-6 col-lg">
+            <div class="card border-0 rounded-4 shadow-sm text-white h-100" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                <div class="card-body p-3">
+                    <small class="text-white-50">Ganancia Eldorado (-10%)</small>
+                    <h3 class="fw-bold mb-0">${{ "%.2f"|format(ganancia_eldorado|float) }}</h3>
                 </div>
             </div>
         </div>
@@ -88,49 +96,98 @@
         </div>
     </div>
 
-    <div class="card border-0 rounded-4 shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Cuenta</th>
-                        <th>Contraseña</th>
-                        <th>Precio</th>
-                        <th>Estado</th>
-                        <th>Notas</th>
-                        <th class="text-end">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for c in cuentas %}
-                    <tr>
-                        <td class="fw-semibold">{{ c['usuario_cuenta'] }}</td>
-                        <td><code>{{ c['password_cuenta'] }}</code></td>
-                        <td>${{ "%.2f"|format((c['precio'] or 0)|float) }}</td>
-                        <td>
-                            <form method="post" action="{{ url_for('cambiar_estado_cuenta_ranked_matias', id=c['id']) }}" class="d-inline">
-                                <select name="estado" class="form-select form-select-sm d-inline w-auto" onchange="this.form.submit()">
+    <form method="post" action="{{ url_for('actualizar_precios_ranked_matias') }}" id="formPreciosMatias">
+        <div class="card border-0 rounded-4 shadow-sm mb-3">
+            <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="fw-semibold small text-muted"><i class="fas fa-dollar-sign me-1"></i>Actualizar precios:</span>
+                    <input type="number" step="0.01" min="0" name="nuevo_precio" class="form-control form-control-sm" placeholder="Nuevo precio ($)" style="width: 150px;" required>
+                    <button type="submit" name="accion_precio" value="seleccionadas" class="btn btn-warning btn-sm text-dark fw-semibold rounded-pill px-3">
+                        <i class="fas fa-check-square me-1"></i> Cambiar precio a seleccionadas
+                    </button>
+                    <button type="submit" name="accion_precio" value="todas" class="btn btn-primary btn-sm fw-semibold rounded-pill px-3" onclick="return confirm('¿Cambiar el precio a TODAS las cuentas de Matías?');">
+                        <i class="fas fa-layer-group me-1"></i> Cambiar precio a todas
+                    </button>
+                </div>
+                <span class="text-muted small">{{ cuentas|length }} cuenta(s)</span>
+            </div>
+        </div>
+
+        <div class="card border-0 rounded-4 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 40px;"><input type="checkbox" id="checkAllRankedMatias" class="form-check-input"></th>
+                            <th>Cuenta</th>
+                            <th>Contraseña</th>
+                            <th>Precio</th>
+                            <th>Estado</th>
+                            <th>Notas</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in cuentas %}
+                        <tr>
+                            <td><input type="checkbox" name="seleccionados" value="{{ c['id'] }}" class="form-check-input chk-ranked-matias"></td>
+                            <td class="fw-semibold">{{ c['usuario_cuenta'] }}</td>
+                            <td><code>{{ c['password_cuenta'] }}</code></td>
+                            <td>${{ "%.2f"|format((c['precio'] or 0)|float) }}</td>
+                            <td>
+                                <select class="form-select form-select-sm d-inline w-auto js-estado-matias"
+                                    data-form-id="estadoMatiasForm{{ c['id'] }}">
                                     <option value="No Usada" {% if c['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
                                     <option value="En Uso" {% if c['estado'] == 'En Uso' %}selected{% endif %}>En Uso</option>
                                     <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
                                 </select>
-                            </form>
-                        </td>
-                        <td>{{ c['notas'] or '-' }}</td>
-                        <td class="text-end">
-                            <form method="post" action="{{ url_for('eliminar_cuenta_ranked_matias', id=c['id']) }}" class="d-inline" onsubmit="return confirm('¿Eliminar esta cuenta?');">
-                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
-                            </form>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-4">No hay cuentas ranked ready para Matías.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                            </td>
+                            <td>{{ c['notas'] or '-' }}</td>
+                            <td class="text-end">
+                                <button type="submit"
+                                        form="eliminarMatiasForm{{ c['id'] }}"
+                                        class="btn btn-sm btn-outline-danger"
+                                        onclick="return confirm('¿Eliminar esta cuenta?');"
+                                        formnovalidate>
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">No hay cuentas ranked ready para Matías.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
-    </div>
+    </form>
+
+    {% for c in cuentas %}
+    <form id="estadoMatiasForm{{ c['id'] }}" method="post" action="{{ url_for('cambiar_estado_cuenta_ranked_matias', id=c['id']) }}" class="d-none">
+        <input type="hidden" name="estado" value="{{ c['estado'] }}">
+    </form>
+    <form id="eliminarMatiasForm{{ c['id'] }}" method="post" action="{{ url_for('eliminar_cuenta_ranked_matias', id=c['id']) }}" class="d-none"></form>
+    {% endfor %}
 </div>
+
+<script>
+    const checkAllRankedMatias = document.getElementById('checkAllRankedMatias');
+    if (checkAllRankedMatias) {
+        checkAllRankedMatias.addEventListener('change', () => {
+            document.querySelectorAll('.chk-ranked-matias').forEach(chk => chk.checked = checkAllRankedMatias.checked);
+        });
+    }
+
+    document.querySelectorAll('.js-estado-matias').forEach(sel => {
+        sel.addEventListener('change', function () {
+            const form = document.getElementById(this.dataset.formId);
+            if (!form) return;
+            const input = form.querySelector('input[name="estado"]');
+            if (input) input.value = this.value;
+            form.submit();
+        });
+    });
+</script>
 {% endblock %}
