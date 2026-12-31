@@ -18,7 +18,8 @@ class EldoradoSellerAPI:
 
     def test_auth(self) -> dict:
         resp = requests.get(f"{self.bridge_url}/status", headers=self._headers(), timeout=self.timeout)
-        resp.raise_for_status()
+        if not resp.ok:
+            raise RuntimeError(f"Worker HTTP {resp.status_code}: {resp.text[:500]}")
         return resp.json()
 
     def request(self, method: str, path: str, body=None):
