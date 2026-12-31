@@ -46,9 +46,12 @@ class EldoradoSellerAPI:
             return resp.json()
         return {}
 
+    # =========================================================================
+    # ÓRDENES (Cuentas + Boosting)
+    # =========================================================================
     def list_orders(self, params: dict | None = None):
         query = f"?{urlencode(params)}" if params else ""
-        return self.request("GET", f"/api/v1/orders/me{query}")
+        return self.request("GET", f"/api/v1/orders/me/seller/orders{query}")
 
     def get_order(self, order_id: str):
         return self.request("GET", f"/api/v1/orders/me/{order_id}")
@@ -56,9 +59,84 @@ class EldoradoSellerAPI:
     def deliver_order(self, order_id: str, payload: dict):
         return self.request("PUT", f"/api/v1/orders/me/{order_id}/deliver", body=payload)
 
+    def cancel_order(self, order_id: str, payload: dict):
+        return self.request("POST", f"/api/v1/orders/me/{order_id}/cancel", body=payload)
+
+    def extend_delivery_time(self, order_id: str, payload: dict):
+        return self.request("POST", f"/api/v1/orders/me/{order_id}/extend-delivery-time", body=payload)
+
+    # =========================================================================
+    # CUENTAS (AccountOfferPrivateSeller / AccountDetailsPrivate)
+    # =========================================================================
     def list_offers(self, params: dict | None = None):
         query = f"?{urlencode(params)}" if params else ""
-        return self.request("GET", f"/api/v1/offers/me{query}")
+        return self.request("GET", f"/api/v1/account-management/me/offers{query}")
+
+    def get_offer(self, offer_id: str):
+        return self.request("GET", f"/api/v1/account-management/me/offers/{offer_id}")
+
+    def create_offer(self, payload: dict):
+        return self.request("POST", "/api/v1/account-management/me/offers", body=payload)
 
     def update_offer(self, offer_id: str, payload: dict):
-        return self.request("PUT", f"/api/v1/offers/me/{offer_id}", body=payload)
+        return self.request("PUT", f"/api/v1/account-management/me/offers/{offer_id}", body=payload)
+
+    def delete_offer(self, offer_id: str):
+        return self.request("DELETE", f"/api/v1/account-management/me/offers/{offer_id}")
+
+    def update_offer_price(self, offer_id: str, payload: dict):
+        return self.request("PUT", f"/api/v1/account-management/me/offers/{offer_id}/price", body=payload)
+
+    def pause_offer(self, offer_id: str):
+        return self.request("PUT", f"/api/v1/account-management/me/offers/{offer_id}/pause")
+
+    def resume_offer(self, offer_id: str):
+        return self.request("PUT", f"/api/v1/account-management/me/offers/{offer_id}/resume")
+
+    def get_offer_secret_details(self, offer_id: str):
+        return self.request("GET", f"/api/v1/account-management/me/offers/{offer_id}/secret-details")
+
+    def add_offer_secret_details(self, offer_id: str, payload: dict):
+        return self.request("POST", f"/api/v1/account-management/me/offers/{offer_id}/secret-details", body=payload)
+
+    def update_offer_secret_details(self, offer_id: str, account_details_id: str, payload: dict):
+        return self.request(
+            "PUT",
+            f"/api/v1/account-management/me/offers/{offer_id}/secret-details/{account_details_id}",
+            body=payload,
+        )
+
+    def delete_offer_secret_details(self, offer_id: str, account_details_id: str):
+        return self.request(
+            "DELETE",
+            f"/api/v1/account-management/me/offers/{offer_id}/secret-details/{account_details_id}",
+        )
+
+    # =========================================================================
+    # BOOSTING (BoostingOfferSellerPrivate / BoostingOfferPrivate)
+    # =========================================================================
+    def list_boosting_requests(self, params: dict | None = None):
+        query = f"?{urlencode(params)}" if params else ""
+        return self.request("GET", f"/api/boostingOffers/me/boostingRequests/received{query}")
+
+    def get_boosting_request(self, request_id: str):
+        return self.request("GET", f"/api/boostingOffers/boostingRequests/{request_id}")
+
+    def get_boosting_request_details(self, request_id: str):
+        return self.request("GET", f"/api/boostingOffers/boostingRequests/{request_id}/details")
+
+    def create_boosting_offer(self, payload: dict):
+        return self.request("POST", "/api/boostingOffers", body=payload)
+
+    def update_boosting_offer(self, offer_id: str, payload: dict):
+        return self.request("PUT", f"/api/boostingOffers/{offer_id}/update", body=payload)
+
+    def delete_boosting_offer(self, offer_id: str):
+        return self.request("DELETE", f"/api/boostingOffers/{offer_id}/delete")
+
+    def create_boosting_conversation(self, request_id: str, payload: dict | None = None):
+        return self.request(
+            "POST",
+            f"/api/boostingOffers/boostingRequests/{request_id}/createConversationForSeller",
+            body=payload,
+        )
