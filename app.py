@@ -17,16 +17,7 @@ app.config['SESSION_COOKIE_HTTPONLY'] = True
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_NAME = os.path.join(BASE_DIR, 'database.db')
 
-eldorado_api = EldoradoSellerAPI()
 
-@app.route('/api/eldorado/status')
-@login_required
-def eldorado_api_status():
-    try:
-        info = eldorado_api.test_auth()
-        return jsonify(info), 200
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 500
 # ============================================================================
 # FUNCIONES DE BASE DE DATOS Y ESTADÍSTICAS
 # ============================================================================
@@ -3386,7 +3377,16 @@ def guardar_correo_api():
 # ============================================================================
 # INICIALIZACIÓN AUTOMÁTICA AL ARRANCAR
 # ============================================================================
+eldorado_api = EldoradoSellerAPI()
 
+@app.route('/api/eldorado/status')
+@login_required
+def eldorado_api_status():
+    try:
+        info = eldorado_api.test_auth()
+        return jsonify(info), 200
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 def inicializar_base_datos():
     conexion = crear_conexion()
     if not conexion:
