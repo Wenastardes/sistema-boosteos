@@ -417,13 +417,13 @@ def build_secret_details_payload(email: str, password: str) -> dict:
     return {
         "structuredDetails": {
             "accountDetails": {
-                "login": email,
-                "password": password,
+                "accountLogin": email,
+                "accountPassword": password,
             },
             "emailDetails": {
-                "providerUrl": domain,
-                "login": email,
-                "password": password,
+                "emailProviderUrl": domain,
+                "emailLogin": email,
+                "emailPassword": password,
             },
         }
     }
