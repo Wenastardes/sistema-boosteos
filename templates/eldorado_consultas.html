@@ -127,11 +127,11 @@
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
                     <label for="offerSelect" class="form-label fw-semibold">Oferta sincronizada</label>
-                    <select id="offerSelect" class="form-select">
+                    <select id="offerSelect" class="form-select" style="max-width: 100%; overflow: hidden; text-overflow: ellipsis;">
                         <option value="">-- Seleccionar oferta o escribir ID --</option>
                         {% for o in ofertas %}
-                        <option value="{{ o['eldorado_offer_id'] }}">
-                            {{ o['title'] or 'Sin título' }} (Stock: {{ o['stock'] or 0 }}) — {{ o['eldorado_offer_id'] }}
+                        <option value="{{ o['eldorado_offer_id'] }}" title="{{ o['title'] or 'Sin título' }} — {{ o['eldorado_offer_id'] }}">
+                            {{ (o['title'] or 'Sin título')[:45] }}{% if (o['title'] or '')|length > 45 %}…{% endif %} (Stock: {{ o['stock'] or 0 }}) — {{ o['eldorado_offer_id'][:8] }}
                         </option>
                         {% endfor %}
                     </select>
