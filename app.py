@@ -5,12 +5,12 @@ import re
 import time
 import traceback
 from types import SimpleNamespace
-from datetime import timedelta
+from datetime import timedelta, datetime, timezone
 from functools import wraps
 import os
-from eldorado_seller_api import EldoradoSellerAPI
 import json
-from datetime import datetime, timezone
+from eldorado_seller_api import EldoradoSellerAPI
+
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'tu_clave_secreta_muy_segura_12345')
 app.permanent_session_lifetime = timedelta(days=30)
@@ -150,6 +150,9 @@ def puede_ver_seccion_ic():
 
 def puede_agregar_cuentas_venta():
     return usuario_actual_nombre() in ('milcao', 'pache', 'krefard', 'admin')
+
+def puede_ver_consultas_eldorado():
+    return usuario_actual_nombre() in ('krefard', 'milcao', 'pache')
 
 def extraer_usuario_de_nota(nota, usuarios_conocidos):
     """Intenta identificar qué usuario subió el registro a partir de la columna notas."""
@@ -397,6 +400,34 @@ def _redirigir_usuario_restringido():
         return redirect(url_for('correos_matias'))
     return redirect(url_for('dashboard'))
 
+def _eldorado_now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+def _extract_eldorado_items(data):
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        return data.get("results") or data.get("items") or data.get("data") or []
+    return []
+
+def build_secret_details_payload(email: str, password: str) -> dict:
+    email = email.strip()
+    password = password.strip()
+    domain = email.split("@", 1)[1].strip() if "@" in email else ""
+    return {
+        "structuredDetails": {
+            "accountDetails": {
+                "login": email,
+                "password": password,
+            },
+            "emailDetails": {
+                "providerUrl": domain,
+                "login": email,
+                "password": password,
+            },
+        }
+    }
+
 # ============================================================================
 # DECORADORES
 # ============================================================================
@@ -468,6 +499,15 @@ def permiso_ic_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not puede_ver_seccion_ic():
+            flash('No tienes permiso para acceder a esta sección', 'error')
+            return _redirigir_usuario_restringido()
+        return f(*args, **kwargs)
+    return decorated_function
+
+def permiso_consultas_eldorado_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not puede_ver_consultas_eldorado():
             flash('No tienes permiso para acceder a esta sección', 'error')
             return _redirigir_usuario_restringido()
         return f(*args, **kwargs)
@@ -3378,7 +3418,7 @@ def guardar_correo_api():
         conexion.close()
 
 # ============================================================================
-# INICIALIZACIÓN AUTOMÁTICA AL ARRANCAR
+# INTEGRACIÓN ELDORADO API
 # ============================================================================
 eldorado_api = EldoradoSellerAPI()
 
@@ -3390,48 +3430,6 @@ def eldorado_api_status():
         return jsonify(info), 200
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
-
-def _eldorado_now_iso():
-    return datetime.now(timezone.utc).isoformat()
-
-
-def _extract_eldorado_items(data):
-    if isinstance(data, list):
-        return data
-    if isinstance(data, dict):
-        return data.get("results") or data.get("items") or data.get("data") or []
-    return []
-
-def puede_ver_consultas_eldorado():
-    return usuario_actual_nombre() in ('krefard', 'milcao', 'pache')
-
-
-def permiso_consultas_eldorado_required(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if not puede_ver_consultas_eldorado():
-            flash('No tienes permiso para acceder a esta sección', 'error')
-            return _redirigir_usuario_restringido()
-        return f(*args, **kwargs)
-    return decorated_function
-
-def build_secret_details_payload(email: str, password: str) -> dict:
-    email = email.strip()
-    password = password.strip()
-    domain = email.split("@", 1)[1].strip() if "@" in email else ""
-    return {
-        "structuredDetails": {
-            "accountDetails": {
-                "login": email,
-                "password": password,
-            },
-            "emailDetails": {
-                "providerUrl": domain,
-                "login": email,
-                "password": password,
-            },
-        }
-    }
 
 @app.route('/api/eldorado/offers/<offer_id>/secret-details/bulk', methods=['POST'])
 @login_required
@@ -3559,7 +3557,6 @@ def eldorado_sync_orders():
         cursor.close()
         conexion.close()
 
-
 @app.route('/api/eldorado/orders/<order_id>/deliver', methods=['POST'])
 @login_required
 def eldorado_deliver_order(order_id):
@@ -3569,7 +3566,6 @@ def eldorado_deliver_order(order_id):
         return jsonify({"ok": True, "result": res}), 200
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
-
 
 @app.route('/api/eldorado/sync/offers', methods=['POST'])
 @login_required
@@ -3727,7 +3723,6 @@ def eldorado_sync_boosting_requests():
         cursor.close()
         conexion.close()
 
-
 @app.route('/eldorado/consultas')
 @login_required
 @permiso_consultas_eldorado_required
@@ -3764,7 +3759,11 @@ def eldorado_consultas():
     finally:
         cursor.close()
         conexion.close()
-        
+
+# ============================================================================
+# INICIALIZACIÓN DE BASE DE DATOS
+# ============================================================================
+
 def inicializar_base_datos():
     conexion = crear_conexion()
     if not conexion:
