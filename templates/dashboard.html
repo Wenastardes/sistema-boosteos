@@ -139,6 +139,11 @@
         color: #ffffff !important;
     }
     .milcao-section-card .nav-azul * { color: #ffffff !important; }
+    .milcao-section-card .nav-violeta {
+        background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%) !important;
+        color: #ffffff !important;
+    }
+    .milcao-section-card .nav-violeta * { color: #ffffff !important; }
     .milcao-section-card .milcao-nav-icon {
         width: 32px;
         height: 32px;
@@ -164,11 +169,18 @@
             </h1>
             <p class="text-white-50 mb-0">Bienvenido, <strong class="text-white">{{ session.get('nombre_completo', session.get('username', 'Usuario')) }}</strong></p>
         </div>
-        {% if es_admin_vista %}
-        <a href="{{ url_for('admin_secciones') }}" class="btn btn-warning text-dark rounded-pill fw-bold px-4 shadow-sm">
-            <i class="fas fa-plus-circle me-1"></i> Crear / Gestionar Secciones
-        </a>
-        {% endif %}
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+            <a href="{{ url_for('eldorado_consultas') }}" class="btn btn-info text-white rounded-pill fw-bold px-4 shadow-sm">
+                <i class="fas fa-headset me-1"></i> Consultas Eldorado
+            </a>
+            {% endif %}
+            {% if es_admin_vista %}
+            <a href="{{ url_for('admin_secciones') }}" class="btn btn-warning text-dark rounded-pill fw-bold px-4 shadow-sm">
+                <i class="fas fa-plus-circle me-1"></i> Crear / Gestionar Secciones
+            </a>
+            {% endif %}
+        </div>
     </div>
 
     {% if es_admin_vista %}
@@ -444,6 +456,24 @@
                         </div>
                     </div>
                 </div>
+                {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+                <div class="col-md-4">
+                    <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
+                        <div class="card-body p-4 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="icon-badge text-white mb-3" style="background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);">
+                                    <i class="fas fa-headset fs-4"></i>
+                                </div>
+                                <h5 class="fw-bold text-dark">Consultas Eldorado</h5>
+                                <p class="text-muted small">Solicitudes de boosting (solo krefard, milcao y pache)</p>
+                            </div>
+                            <a href="{{ url_for('eldorado_consultas') }}" class="btn text-white rounded-pill fw-semibold w-100 mt-3" style="background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);">
+                                <i class="fas fa-external-link-alt me-1"></i> Ver Consultas
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
             </div>
         </div>
 
@@ -739,6 +769,15 @@
                         </span>
                         <i class="fas fa-chevron-right small"></i>
                     </a>
+                    {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+                    <a href="{{ url_for('eldorado_consultas') }}" class="milcao-nav-item nav-violeta">
+                        <span class="d-flex align-items-center">
+                            <span class="milcao-nav-icon"><i class="fas fa-headset"></i></span>
+                            Consultas Eldorado
+                        </span>
+                        <i class="fas fa-chevron-right small"></i>
+                    </a>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -840,6 +879,24 @@
                 </div>
             </div>
         </div>
+        {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+        <div class="col-md-4">
+            <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="icon-badge text-white mb-3" style="background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);">
+                            <i class="fas fa-headset fs-4"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark">Consultas Eldorado</h5>
+                        <p class="text-muted small">Solicitudes de boosting (solo krefard, milcao y pache)</p>
+                    </div>
+                    <a href="{{ url_for('eldorado_consultas') }}" class="btn text-white rounded-pill fw-semibold w-100 mt-3" style="background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);">
+                        <i class="fas fa-external-link-alt me-1"></i> Ver Consultas
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
     </div>
     {% endif %}
     {% endif %}

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Consultas Eldorado</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-dark text-light">
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h3 class="mb-0">Consultas de Boosting (Eldorado)</h3>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver</a>
+        <button id="btn-sync-consultas" type="button" class="btn btn-primary btn-sm">
+          Sincronizar ahora
+        </button>
+      </div>
+    </div>
+
+    <div class="mb-3 small text-secondary">
+      Último sync:
+      {% if sync_state %}
+        <strong>{{ sync_state['last_status'] }}</strong> — {{ sync_state['last_sync_at'] }}
+        {% if sync_state['last_error'] %}
+          <span class="text-danger">({{ sync_state['last_error'] }})</span>
+        {% endif %}
+      {% else %}
+        Nunca
+      {% endif %}
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-dark table-striped table-bordered align-middle">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Juego</th>
+            <th>Categoría</th>
+            <th>Título</th>
+            <th>Estado</th>
+            <th>Presupuesto</th>
+            <th>Actualizado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in consultas %}
+          <tr>
+            <td><code>{{ c['request_id'] }}</code></td>
+            <td>{{ c['game_name'] }}</td>
+            <td>{{ c['category_name'] }}</td>
+            <td>{{ c['title'] }}</td>
+            <td>{{ c['status'] }}</td>
+            <td>${{ "%.2f"|format(c['budget'] or 0) }}</td>
+            <td>{{ c['updated_at'] }}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="7" class="text-center text-secondary">Sin consultas sincronizadas todavía.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('btn-sync-consultas').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/eldorado/sync/boosting-requests', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          alert('Error: ' + (data.error || res.status));
+          return;
+        }
+        location.reload();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

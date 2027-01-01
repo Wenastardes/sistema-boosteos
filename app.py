@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 import sqlite3
 import hashlib
 import re
+import time
 import traceback
 from types import SimpleNamespace
 from datetime import timedelta
@@ -3401,6 +3402,87 @@ def _extract_eldorado_items(data):
         return data.get("results") or data.get("items") or data.get("data") or []
     return []
 
+def puede_ver_consultas_eldorado():
+    return usuario_actual_nombre() in ('krefard', 'milcao', 'pache')
+
+
+def permiso_consultas_eldorado_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not puede_ver_consultas_eldorado():
+            flash('No tienes permiso para acceder a esta sección', 'error')
+            return _redirigir_usuario_restringido()
+        return f(*args, **kwargs)
+    return decorated_function
+
+def build_secret_details_payload(email: str, password: str) -> dict:
+    email = email.strip()
+    password = password.strip()
+    domain = email.split("@", 1)[1].strip() if "@" in email else ""
+    return {
+        "structuredDetails": {
+            "accountDetails": {
+                "login": email,
+                "password": password,
+            },
+            "emailDetails": {
+                "providerUrl": domain,
+                "login": email,
+                "password": password,
+            },
+        }
+    }
+
+@app.route('/api/eldorado/offers/<offer_id>/secret-details/bulk', methods=['POST'])
+@login_required
+@permiso_consultas_eldorado_required
+def eldorado_bulk_add_secret_details(offer_id):
+    body = request.get_json(silent=True) or {}
+    raw_lines = (body.get("lines") or "").splitlines()
+
+    if not raw_lines:
+        return jsonify({"ok": False, "error": "No se enviaron cuentas."}), 400
+
+    results = []
+    ok_count = 0
+    err_count = 0
+
+    for idx, line in enumerate(raw_lines, start=1):
+        line = line.strip()
+        if not line:
+            continue
+        if ":" not in line:
+            err_count += 1
+            results.append({"line": idx, "ok": False, "error": "Formato inválido (usa correo:clave)"})
+            continue
+
+        email, password = line.split(":", 1)
+        email = email.strip()
+        password = password.strip()
+
+        if "@" not in email or not password:
+            err_count += 1
+            results.append({"line": idx, "email": email, "ok": False, "error": "Correo o clave vacíos/inválidos"})
+            continue
+
+        payload = build_secret_details_payload(email, password)
+        try:
+            resp = eldorado_api.add_offer_secret_details(offer_id, payload)
+            ok_count += 1
+            results.append({"line": idx, "email": email, "ok": True, "response": resp})
+        except Exception as e:
+            err_count += 1
+            results.append({"line": idx, "email": email, "ok": False, "error": str(e)})
+
+        time.sleep(0.4)
+
+    return jsonify({
+        "ok": err_count == 0,
+        "offer_id": offer_id,
+        "added": ok_count,
+        "failed": err_count,
+        "results": results,
+    }), 200
 
 @app.route('/api/eldorado/sync/orders', methods=['POST'])
 @login_required
@@ -3560,6 +3642,129 @@ def eldorado_sync_offers():
     finally:
         cursor.close()
         conexion.close()
+
+@app.route('/api/eldorado/sync/boosting-requests', methods=['POST'])
+@login_required
+@permiso_consultas_eldorado_required
+def eldorado_sync_boosting_requests():
+    conexion = crear_conexion()
+    if not conexion:
+        return jsonify({"ok": False, "error": "Error al conectar con la base de datos"}), 500
+    cursor = conexion.cursor()
+    try:
+        data = eldorado_api.list_boosting_requests()
+        items = _extract_eldorado_items(data)
+        count = 0
+        for req in items:
+            if not isinstance(req, dict):
+                continue
+            rid = str(
+                req.get("id")
+                or req.get("boostingRequestId")
+                or req.get("requestId")
+                or ""
+            ).strip()
+            if not rid:
+                continue
+            cursor.execute(
+                """
+                INSERT INTO eldorado_boosting_requests (
+                    request_id, game_name, category_name, title,
+                    status, budget, raw_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(request_id) DO UPDATE SET
+                    game_name = excluded.game_name,
+                    category_name = excluded.category_name,
+                    title = excluded.title,
+                    status = excluded.status,
+                    budget = excluded.budget,
+                    raw_json = excluded.raw_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    rid,
+                    req.get("gameName") or req.get("game") or "",
+                    req.get("categoryName") or req.get("category") or "",
+                    req.get("title") or req.get("name") or "",
+                    req.get("status") or req.get("state") or "",
+                    _parse_precio(req.get("price") or req.get("budget"), 0.0),
+                    json.dumps(req, ensure_ascii=False),
+                    _eldorado_now_iso(),
+                ),
+            )
+            count += 1
+        cursor.execute(
+            """
+            INSERT INTO eldorado_sync_state (entity, last_sync_at, last_status, last_error)
+            VALUES ('boosting_requests', ?, 'ok', NULL)
+            ON CONFLICT(entity) DO UPDATE SET
+                last_sync_at = excluded.last_sync_at,
+                last_status = 'ok',
+                last_error = NULL
+            """,
+            (_eldorado_now_iso(),),
+        )
+        conexion.commit()
+        return jsonify({"ok": True, "synced_boosting_requests": count}), 200
+    except Exception as e:
+        try:
+            cursor.execute(
+                """
+                INSERT INTO eldorado_sync_state (entity, last_sync_at, last_status, last_error)
+                VALUES ('boosting_requests', ?, 'error', ?)
+                ON CONFLICT(entity) DO UPDATE SET
+                    last_sync_at = excluded.last_sync_at,
+                    last_status = 'error',
+                    last_error = excluded.last_error
+                """,
+                (_eldorado_now_iso(), str(e)[:500]),
+            )
+            conexion.commit()
+        except Exception:
+            pass
+        return jsonify({"ok": False, "error": str(e)}), 500
+    finally:
+        cursor.close()
+        conexion.close()
+
+
+@app.route('/eldorado/consultas')
+@login_required
+@permiso_consultas_eldorado_required
+def eldorado_consultas():
+    conexion = crear_conexion()
+    if not conexion:
+        flash('Error al conectar con la base de datos', 'error')
+        return redirect(url_for('dashboard'))
+    cursor = conexion.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT request_id, game_name, category_name, title, status, budget, updated_at
+            FROM eldorado_boosting_requests
+            ORDER BY updated_at DESC
+            """
+        )
+        consultas = cursor.fetchall()
+
+        cursor.execute(
+            """
+            SELECT entity, last_sync_at, last_status, last_error
+            FROM eldorado_sync_state
+            WHERE entity = 'boosting_requests'
+            """
+        )
+        sync_state = cursor.fetchone()
+
+        return render_template(
+            'eldorado_consultas.html',
+            consultas=consultas,
+            sync_state=sync_state,
+        )
+    finally:
+        cursor.close()
+        conexion.close()
+        
 def inicializar_base_datos():
     conexion = crear_conexion()
     if not conexion:
@@ -3788,6 +3993,18 @@ def inicializar_base_datos():
                 price REAL,
                 stock INTEGER,
                 status TEXT,
+                raw_json TEXT,
+                updated_at TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS eldorado_boosting_requests (
+                request_id TEXT PRIMARY KEY,
+                game_name TEXT,
+                category_name TEXT,
+                title TEXT,
+                status TEXT,
+                budget REAL DEFAULT 0.0,
                 raw_json TEXT,
                 updated_at TEXT
             )
