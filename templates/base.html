@@ -306,6 +306,133 @@
                 fallbackCopy();
             }
         });
+
+        (function () {
+            const path = (window.location.pathname || '').toLowerCase();
+            const esRankedPermitida =
+                path.includes('cuentas-ranked') && !path.includes('gero');
+
+            if (!esRankedPermitida) return;
+
+            function extraerCorreoYClave(checkbox) {
+                const fila = checkbox.closest('tr') || checkbox.closest('.card, .list-group-item') || document;
+
+                let email = (checkbox.dataset.email || checkbox.dataset.correo || '').trim();
+                let pass = (checkbox.dataset.password || checkbox.dataset.clave || '').trim();
+
+                if (!email || !pass) {
+                    const celdas = Array.from(fila.querySelectorAll('td'));
+                    for (const td of celdas) {
+                        const txt = (td.textContent || '').trim();
+                        if (!email && txt.includes('@') && !txt.includes(' ')) {
+                            const matchMail = txt.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+                            if (matchMail) email = matchMail[0].trim();
+                        }
+                    }
+                    const passEl = fila.querySelector('[data-password], .password-cuenta, .clave-cuenta, input[type="password"]');
+                    if (!pass && passEl) {
+                        pass = (passEl.dataset.password || passEl.value || passEl.textContent || '').trim();
+                    }
+                }
+
+                return { email, pass };
+            }
+
+            function obtenerSeleccionados() {
+                const checks = Array.from(
+                    document.querySelectorAll('input[type="checkbox"][name="seleccionados"]:checked, input[type="checkbox"].chk-cuenta:checked')
+                );
+                const lineas = [];
+                let sinClave = 0;
+
+                for (const chk of checks) {
+                    const { email, pass } = extraerCorreoYClave(chk);
+                    if (!email) continue;
+                    if (!pass) sinClave++;
+                    lineas.push(`${email}:${pass}`);
+                }
+                return { count: checks.length, lineas, sinClave };
+            }
+
+            function copiarTexto(texto) {
+                if (navigator.clipboard && window.isSecureContext) {
+                    return navigator.clipboard.writeText(texto);
+                }
+                return new Promise((resolve, reject) => {
+                    const ta = document.createElement('textarea');
+                    ta.value = texto;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.focus();
+                    ta.select();
+                    try {
+                        document.execCommand('copy');
+                        resolve();
+                    } catch (err) {
+                        reject(err);
+                    } finally {
+                        document.body.removeChild(ta);
+                    }
+                });
+            }
+
+            let btn = document.getElementById('btnCopiarEldorado');
+            if (!btn) {
+                const ancla =
+                    document.querySelector('form[action*="transferir-masivo"], form[action*="actualizar-precios"], .table-responsive') ||
+                    document.querySelector('.container');
+                if (!ancla) return;
+
+                const bar = document.createElement('div');
+                bar.className = 'd-flex align-items-center justify-content-between flex-wrap gap-2 p-3 mb-3 rounded-3';
+                bar.style.background = 'rgba(124, 58, 237, 0.14)';
+                bar.style.border = '1px solid var(--border-soft)';
+                bar.innerHTML = `
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button type="button" id="btnCopiarEldorado" class="btn btn-warning fw-bold rounded-pill px-3">
+                            <i class="fas fa-copy me-1"></i> Copiar seleccionados para Eldorado
+                        </button>
+                        <a href="/eldorado/consultas" class="btn btn-outline-light btn-sm rounded-pill px-3">
+                            <i class="fas fa-cloud-upload-alt me-1"></i> Ir a Carga Masiva
+                        </a>
+                    </div>
+                    <small id="eldoradoCopyFeedback" class="text-muted">Selecciona cuentas para copiar en formato correo:clave</small>
+                `;
+                ancla.parentNode.insertBefore(bar, ancla);
+                btn = document.getElementById('btnCopiarEldorado');
+            }
+
+            const feedback = document.getElementById('eldoradoCopyFeedback');
+
+            btn.addEventListener('click', async () => {
+                const { count, lineas, sinClave } = obtenerSeleccionados();
+                if (!count || !lineas.length) {
+                    if (feedback) {
+                        feedback.className = 'text-warning fw-semibold';
+                        feedback.textContent = 'No hay cuentas seleccionadas.';
+                    }
+                    return;
+                }
+
+                const payload = lineas.join('\n');
+                try {
+                    await copiarTexto(payload);
+                    sessionStorage.setItem('eldorado_bulk_prefill', payload);
+                    if (feedback) {
+                        feedback.className = 'text-success fw-semibold';
+                        feedback.textContent = sinClave > 0
+                            ? `Copiadas ${lineas.length} cuenta(s) (${sinClave} sin clave visible en fila; revisa el template).`
+                            : `Copiadas ${lineas.length} cuenta(s) en formato correo:clave.`;
+                    }
+                } catch (err) {
+                    if (feedback) {
+                        feedback.className = 'text-danger fw-semibold';
+                        feedback.textContent = `Error al copiar: ${err.message}`;
+                    }
+                }
+            });
+        })();
     </script>
     {% block scripts %}{% endblock %}
 </body>
