@@ -170,7 +170,7 @@
             <p class="text-white-50 mb-0">Bienvenido, <strong class="text-white">{{ session.get('nombre_completo', session.get('username', 'Usuario')) }}</strong></p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+            {% if (session.get('username') or '')|lower in ('krefard', 'admin', 'milcao', 'pache') or session.get('es_admin') %}
             <a href="{{ url_for('eldorado_consultas') }}" class="btn btn-info text-white rounded-pill fw-bold px-4 shadow-sm">
                 <i class="fas fa-headset me-1"></i> Consultas Eldorado
             </a>
@@ -456,7 +456,7 @@
                         </div>
                     </div>
                 </div>
-                {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+                {% if (session.get('username') or '')|lower in ('krefard', 'admin', 'milcao', 'pache') or session.get('es_admin') %}
                 <div class="col-md-4">
                     <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                         <div class="card-body p-4 d-flex flex-column justify-content-between">
@@ -769,7 +769,7 @@
                         </span>
                         <i class="fas fa-chevron-right small"></i>
                     </a>
-                    {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+                    {% if (session.get('username') or '')|lower in ('krefard', 'admin', 'milcao', 'pache') or session.get('es_admin') %}
                     <a href="{{ url_for('eldorado_consultas') }}" class="milcao-nav-item nav-violeta">
                         <span class="d-flex align-items-center">
                             <span class="milcao-nav-icon"><i class="fas fa-headset"></i></span>
@@ -879,7 +879,7 @@
                 </div>
             </div>
         </div>
-        {% if session.get('username') in ('krefard', 'milcao', 'pache') %}
+        {% if (session.get('username') or '')|lower in ('krefard', 'admin', 'milcao', 'pache') or session.get('es_admin') %}
         <div class="col-md-4">
             <div class="card dash-card border-0 shadow-sm rounded-4 text-center h-100">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">

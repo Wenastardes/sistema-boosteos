@@ -220,6 +220,13 @@
                             <i class="fas fa-chart-bar"></i> Todos
                         </a>
                     </li>
+                    {% if uname in ('krefard', 'admin', 'milcao', 'pache') or session.get('es_admin') %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('eldorado_consultas') }}">
+                            <i class="fas fa-headset"></i> Eldorado
+                        </a>
+                    </li>
+                    {% endif %}
                     {% endif %}
 
                     <li class="nav-item">
