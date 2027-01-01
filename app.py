@@ -152,7 +152,7 @@ def puede_agregar_cuentas_venta():
     return usuario_actual_nombre() in ('milcao', 'pache', 'krefard', 'admin')
 
 def puede_ver_consultas_eldorado():
-    return usuario_actual_nombre() in ('krefard', 'milcao', 'pache')
+    return es_admin_o_krefard() or usuario_actual_nombre() in ('milcao', 'pache')
 
 def extraer_usuario_de_nota(nota, usuarios_conocidos):
     """Intenta identificar qué usuario subió el registro a partir de la columna notas."""
