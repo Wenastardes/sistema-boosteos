@@ -1,84 +1,171 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <title>Consultas Eldorado</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-dark text-light">
-  <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h3 class="mb-0">Consultas de Boosting (Eldorado)</h3>
-      <div class="d-flex gap-2">
-        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Volver</a>
-        <button id="btn-sync-consultas" type="button" class="btn btn-primary btn-sm">
-          Sincronizar ahora
-        </button>
+<div class="card bg-dark text-light mb-4" style="border-color: #6f42c1 !important;">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center" style="background: rgba(111, 66, 193, 0.18);">
+    <span><i class="fas fa-key me-2"></i>Carga Masiva de Secret Details & Sync de Ventas</span>
+    <div class="d-flex gap-2 align-items-center">
+      <button type="button" class="btn btn-sm btn-outline-info" id="btnSyncOrdersSold">
+        Sincronizar órdenes y marcar vendidas
+      </button>
+      <span class="badge bg-secondary" id="eldoradoBulkCounter">0 líneas válidas</span>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label">Oferta sincronizada</label>
+        <select class="form-select bg-dark text-light border-secondary" id="eldoradoOfferSelect">
+          <option value="">-- Seleccionar oferta o escribir ID --</option>
+          {% for o in ofertas %}
+            <option value="{{ o['eldorado_offer_id'] }}">
+              {{ o['title'] or o['eldorado_offer_id'] }} ({{ o['eldorado_offer_id'][:8] }}... | stock: {{ o['stock'] }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Offer ID</label>
+        <input
+          type="text"
+          class="form-control bg-dark text-light border-secondary"
+          id="eldoradoOfferIdInput"
+          value="c022b046-5411-49a4-febc-08df60ab4a9d"
+          placeholder="UUID de la oferta en Eldorado"
+        >
       </div>
     </div>
 
-    <div class="mb-3 small text-secondary">
-      Último sync:
-      {% if sync_state %}
-        <strong>{{ sync_state['last_status'] }}</strong> — {{ sync_state['last_sync_at'] }}
-        {% if sync_state['last_error'] %}
-          <span class="text-danger">({{ sync_state['last_error'] }})</span>
-        {% endif %}
-      {% else %}
-        Nunca
-      {% endif %}
+    <div class="mb-3">
+      <label class="form-label">Cuentas (una por línea: <code>correo:clave</code>)</label>
+      <textarea
+        class="form-control bg-dark text-light border-secondary font-monospace"
+        id="eldoradoBulkLines"
+        rows="6"
+        placeholder="cuenta1@correo.com:ClaveSegura1&#10;cuenta2@correo.com:ClaveSegura2"
+      ></textarea>
     </div>
 
-    <div class="table-responsive">
-      <table class="table table-dark table-striped table-bordered align-middle">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <button type="button" class="btn btn-primary" id="btnEnviarSecretDetails" style="background-color: #6f42c1; border-color: #6f42c1;">
+        Subir a Eldorado
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="btnLimpiarBulk">
+        Limpiar
+      </button>
+      <span class="text-muted small ms-auto" id="eldoradoBulkSummary">Listo</span>
+    </div>
+
+    <div class="alert alert-dark border-secondary mt-3 d-none small font-monospace" id="eldoradoSyncLog"></div>
+
+    <div class="table-responsive mt-3 d-none" id="eldoradoBulkResultWrap">
+      <table class="table table-dark table-sm table-bordered align-middle mb-0">
         <thead>
           <tr>
-            <th>ID</th>
-            <th>Juego</th>
-            <th>Categoría</th>
-            <th>Título</th>
+            <th>#</th>
+            <th>Correo</th>
             <th>Estado</th>
-            <th>Presupuesto</th>
-            <th>Actualizado</th>
+            <th>ID Eldorado / Error</th>
           </tr>
         </thead>
-        <tbody>
-          {% for c in consultas %}
-          <tr>
-            <td><code>{{ c['request_id'] }}</code></td>
-            <td>{{ c['game_name'] }}</td>
-            <td>{{ c['category_name'] }}</td>
-            <td>{{ c['title'] }}</td>
-            <td>{{ c['status'] }}</td>
-            <td>${{ "%.2f"|format(c['budget'] or 0) }}</td>
-            <td>{{ c['updated_at'] }}</td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="7" class="text-center text-secondary">Sin consultas sincronizadas todavía.</td>
-          </tr>
-          {% endfor %}
-        </tbody>
+        <tbody id="eldoradoBulkResultBody"></tbody>
       </table>
     </div>
   </div>
+</div>
 
-  <script>
-    document.getElementById('btn-sync-consultas').addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      try {
-        const res = await fetch('/api/eldorado/sync/boosting-requests', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          alert('Error: ' + (data.error || res.status));
-          return;
-        }
-        location.reload();
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  </script>
-</body>
-</html>
+<script>
+(() => {
+  const selectEl = document.getElementById("eldoradoOfferSelect");
+  const offerInput = document.getElementById("eldoradoOfferIdInput");
+  const linesEl = document.getElementById("eldoradoBulkLines");
+  const counterEl = document.getElementById("eldoradoBulkCounter");
+  const submitBtn = document.getElementById("btnEnviarSecretDetails");
+  const syncBtn = document.getElementById("btnSyncOrdersSold");
+  const clearBtn = document.getElementById("btnLimpiarBulk");
+  const summaryEl = document.getElementById("eldoradoBulkSummary");
+  const syncLogEl = document.getElementById("eldoradoSyncLog");
+  const resultWrap = document.getElementById("eldoradoBulkResultWrap");
+  const resultBody = document.getElementById("eldoradoBulkResultBody");
+
+  function updateCounter() {
+    const lines = linesEl.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const valid = lines.filter(l => l.includes(":") && l.split(":")[0].includes("@")).length;
+    counterEl.textContent = `${valid} válidas / ${lines.length} líneas`;
+  }
+
+  selectEl?.addEventListener("change", () => {
+    if (selectEl.value) offerInput.value = selectEl.value;
+  });
+
+  linesEl.addEventListener("input", updateCounter);
+  updateCounter();
+
+  clearBtn.addEventListener("click", () => {
+    linesEl.value = "";
+    resultBody.innerHTML = "";
+    resultWrap.classList.add("d-none");
+    syncLogEl.classList.add("d-none");
+    syncLogEl.textContent = "";
+    summaryEl.textContent = "Listo";
+    updateCounter();
+  });
+
+  submitBtn.addEventListener("click", async () => {
+    const offerId = (offerInput.value || "").trim();
+    const lines = (linesEl.value || "").trim();
+    if (!offerId) { summaryEl.textContent = "Falta el Offer ID."; return; }
+    if (!lines) { summaryEl.textContent = "Pega al menos una cuenta."; return; }
+
+    submitBtn.disabled = true;
+    summaryEl.textContent = "Subiendo cuentas a Eldorado...";
+    resultBody.innerHTML = "";
+    resultWrap.classList.add("d-none");
+
+    try {
+      const resp = await fetch(`/api/eldorado/offers/${encodeURIComponent(offerId)}/secret-details/bulk`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ lines }),
+      });
+      const ct = resp.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) throw new Error(`HTTP ${resp.status} (no JSON)`);
+
+      const data = await resp.json();
+      summaryEl.textContent = `Añadidas: ${data.added ?? 0} | Fallidas: ${data.failed ?? 0}`;
+      const rows = Array.isArray(data.results) ? data.results : [];
+      resultBody.innerHTML = rows.map((r) => {
+        const badge = r.ok ? '<span class="badge bg-success">OK</span>' : '<span class="badge bg-danger">Error</span>';
+        const detail = r.ok ? (r.response?.id || "Creado") : (r.error || "Error desconocido");
+        return `<tr><td>${r.line ?? ""}</td><td class="font-monospace">${r.email ?? ""}</td><td>${badge}</td><td class="small font-monospace">${detail}</td></tr>`;
+      }).join("");
+      resultWrap.classList.remove("d-none");
+    } catch (err) {
+      summaryEl.textContent = `Error: ${err.message}`;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  syncBtn.addEventListener("click", async () => {
+    syncBtn.disabled = true;
+    summaryEl.textContent = "Sincronizando órdenes...";
+    try {
+      const resp = await fetch("/api/eldorado/sync/orders", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const ct = resp.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) throw new Error(`HTTP ${resp.status} (no JSON)`);
+
+      const data = await resp.json();
+      const marcadas = Array.isArray(data.auto_marked_sold) ? data.auto_marked_sold : [];
+      summaryEl.textContent = `Órdenes: ${data.synced_orders ?? 0} | Marcadas Vendida: ${marcadas.length}`;
+      syncLogEl.textContent = JSON.stringify(marcadas, null, 2);
+      syncLogEl.classList.remove("d-none");
+    } catch (err) {
+      summaryEl.textContent = `Error sync: ${err.message}`;
+    } finally {
+      syncBtn.disabled = false;
+    }
+  });
+})();
+</script>

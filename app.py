@@ -411,8 +411,8 @@ def _extract_eldorado_items(data):
     return []
 
 def build_secret_details_payload(email: str, password: str) -> dict:
-    email = email.strip()
-    password = password.strip()
+    email = (email or "").strip()
+    password = (password or "").strip()
     domain = email.split("@", 1)[1].strip() if "@" in email else ""
     return {
         "structuredDetails": {
@@ -427,6 +427,60 @@ def build_secret_details_payload(email: str, password: str) -> dict:
             },
         }
     }
+
+# ============================================================================
+# CONCILIACIÓN AUTOMÁTICA DE VENTAS ELDORADO (SIN TOCAR GERO)
+# ============================================================================
+
+TABLAS_CUENTAS_VENTA = (
+    ("cuentas_venta_milcao", "titulo"),  # Ventas 100% milcao
+    ("cuentas_venta", "titulo"),         # Cuentas GC (50/50 milcao y pache)
+)
+
+TABLAS_CUENTAS_RANKED = (
+    ("cuentas_ranked", "usuario_cuenta"),        # Ranked Ready general
+    ("cuentas_ranked_ic", "usuario_cuenta"),     # Ranked IC
+    ("cuentas_ranked_matias", "usuario_cuenta"), # Ranked Ready Matías
+)
+
+def _extraer_correos_de_orden(order: dict) -> list[str]:
+    texto = json.dumps(order, ensure_ascii=False)
+    encontrados = {
+        m.strip().lower()
+        for m in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", texto)
+    }
+    return list(encontrados)
+
+def _marcar_cuenta_vendida_por_correo(cursor, order_id: str, correo: str) -> dict | None:
+    correo_norm = (correo or "").strip().lower()
+    if not correo_norm:
+        return None
+
+    cursor.execute(
+        "SELECT id FROM eldorado_sales_matched WHERE eldorado_order_id = ? AND account_email = ?",
+        (order_id, correo_norm),
+    )
+    if cursor.fetchone():
+        return None
+
+    for tabla, col in TABLAS_CUENTAS_VENTA + TABLAS_CUENTAS_RANKED:
+        cursor.execute(
+            f"SELECT id FROM {tabla} WHERE LOWER(TRIM({col})) = ? AND estado != 'Vendida' LIMIT 1",
+            (correo_norm,),
+        )
+        row = cursor.fetchone()
+        if row:
+            cursor.execute(f"UPDATE {tabla} SET estado = 'Vendida' WHERE id = ?", (row["id"],))
+            cursor.execute(
+                """
+                INSERT INTO eldorado_sales_matched (eldorado_order_id, account_email, tabla_origen, registro_id, matched_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (order_id, correo_norm, tabla, row["id"], _eldorado_now_iso()),
+            )
+            return {"tabla": tabla, "id": row["id"], "email": correo_norm}
+
+    return None
 
 # ============================================================================
 # DECORADORES
@@ -3484,6 +3538,7 @@ def eldorado_bulk_add_secret_details(offer_id):
 
 @app.route('/api/eldorado/sync/orders', methods=['POST'])
 @login_required
+@permiso_consultas_eldorado_required
 def eldorado_sync_orders():
     conexion = crear_conexion()
     if not conexion:
@@ -3493,12 +3548,16 @@ def eldorado_sync_orders():
         data = eldorado_api.list_orders()
         items = _extract_eldorado_items(data)
         count = 0
+        marcadas_total = []
+
         for order in items:
             if not isinstance(order, dict):
                 continue
             oid = str(order.get("id") or order.get("orderId") or "").strip()
             if not oid:
                 continue
+
+            estado_ord = str(order.get("status") or "").strip()
             cursor.execute(
                 """
                 INSERT INTO eldorado_orders (
@@ -3519,13 +3578,21 @@ def eldorado_sync_orders():
                     order.get("buyerUsername") or order.get("buyer") or "",
                     order.get("gameName") or order.get("game") or "",
                     order.get("offerTitle") or order.get("title") or "",
-                    order.get("status") or "",
+                    estado_ord,
                     _parse_precio(order.get("totalPrice") or order.get("price"), 0.0),
                     json.dumps(order, ensure_ascii=False),
                     _eldorado_now_iso(),
                 ),
             )
             count += 1
+
+            estado_low = estado_ord.lower()
+            if any(k in estado_low for k in ("completed", "delivered", "sold", "paid", "finished")):
+                for correo_ord in _extraer_correos_de_orden(order):
+                    match = _marcar_cuenta_vendida_por_correo(cursor, oid, correo_ord)
+                    if match:
+                        marcadas_total.append(match)
+
         cursor.execute(
             """
             INSERT INTO eldorado_sync_state (entity, last_sync_at, last_status, last_error)
@@ -3538,7 +3605,11 @@ def eldorado_sync_orders():
             (_eldorado_now_iso(),),
         )
         conexion.commit()
-        return jsonify({"ok": True, "synced_orders": count}), 200
+        return jsonify({
+            "ok": True,
+            "synced_orders": count,
+            "auto_marked_sold": marcadas_total,
+        }), 200
     except Exception as e:
         cursor.execute(
             """
@@ -3744,6 +3815,15 @@ def eldorado_consultas():
 
         cursor.execute(
             """
+            SELECT eldorado_offer_id, title, stock, status
+            FROM eldorado_offers
+            ORDER BY updated_at DESC
+            """
+        )
+        ofertas = cursor.fetchall()
+
+        cursor.execute(
+            """
             SELECT entity, last_sync_at, last_status, last_error
             FROM eldorado_sync_state
             WHERE entity = 'boosting_requests'
@@ -3754,6 +3834,7 @@ def eldorado_consultas():
         return render_template(
             'eldorado_consultas.html',
             consultas=consultas,
+            ofertas=ofertas,
             sync_state=sync_state,
         )
     finally:
@@ -3983,6 +4064,17 @@ def inicializar_base_datos():
                 raw_json TEXT,
                 local_boost_id INTEGER,
                 updated_at TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS eldorado_sales_matched (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                eldorado_order_id TEXT NOT NULL,
+                account_email TEXT NOT NULL,
+                tabla_origen TEXT NOT NULL,
+                registro_id INTEGER NOT NULL,
+                matched_at TEXT NOT NULL,
+                UNIQUE(eldorado_order_id, account_email)
             )
         ''')
         cursor.execute('''
