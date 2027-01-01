@@ -3638,6 +3638,41 @@ def eldorado_deliver_order(order_id):
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
+def _extraer_titulo_oferta_eldorado(offer: dict) -> str:
+    if not isinstance(offer, dict):
+        return ""
+
+    candidatos = [
+        offer.get("title"),
+        offer.get("offerTitle"),
+        offer.get("tradeTitle"),
+        offer.get("name"),
+        offer.get("displayName"),
+        offer.get("heading"),
+    ]
+
+    for sub_key in ("offer", "details", "summary", "data", "trade"):
+        sub = offer.get(sub_key)
+        if isinstance(sub, dict):
+            candidatos.extend([
+                sub.get("title"),
+                sub.get("offerTitle"),
+                sub.get("name"),
+                sub.get("displayName"),
+            ])
+
+    for val in candidatos:
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        if isinstance(val, dict):
+            for lang in ("es", "en", "default", "value", "text"):
+                txt = val.get(lang)
+                if isinstance(txt, str) and txt.strip():
+                    return txt.strip()
+
+    return ""
+
+
 @app.route('/api/eldorado/sync/offers', methods=['POST'])
 @login_required
 def eldorado_sync_offers():
@@ -3655,6 +3690,37 @@ def eldorado_sync_offers():
             of_id = str(offer.get("id") or offer.get("offerId") or "").strip()
             if not of_id:
                 continue
+
+            titulo = str(
+                offer.get("offerTitle")
+                or offer.get("title")
+                or offer.get("name")
+                or ""
+            ).strip()
+            if not titulo:
+                juego = str(offer.get("gameCategoryTitle") or offer.get("gameSeoAlias") or "").strip()
+                titulo = f"{juego} ({of_id[:8]})".strip() if juego else ""
+
+            precio_raw = (
+                offer.get("pricePerUnitInUSD")
+                if offer.get("pricePerUnitInUSD") is not None
+                else offer.get("pricePerUnit")
+                if offer.get("pricePerUnit") is not None
+                else offer.get("price")
+            )
+            stock_raw = (
+                offer.get("quantity")
+                if offer.get("quantity") is not None
+                else offer.get("stock")
+                if offer.get("stock") is not None
+                else 0
+            )
+            estado = str(
+                offer.get("offerState")
+                or offer.get("status")
+                or ""
+            ).strip()
+
             cursor.execute(
                 """
                 INSERT INTO eldorado_offers (
@@ -3670,10 +3736,10 @@ def eldorado_sync_offers():
                 """,
                 (
                     of_id,
-                    offer.get("title") or offer.get("name") or "",
-                    _parse_precio(offer.get("price"), 0.0),
-                    int(offer.get("stock") or offer.get("quantity") or 0),
-                    offer.get("status") or "",
+                    titulo,
+                    _parse_precio(precio_raw, 0.0),
+                    int(stock_raw or 0),
+                    estado,
                     json.dumps(offer, ensure_ascii=False),
                     _eldorado_now_iso(),
                 ),
@@ -3709,7 +3775,6 @@ def eldorado_sync_offers():
     finally:
         cursor.close()
         conexion.close()
-
 @app.route('/api/eldorado/sync/boosting-requests', methods=['POST'])
 @login_required
 @permiso_consultas_eldorado_required
