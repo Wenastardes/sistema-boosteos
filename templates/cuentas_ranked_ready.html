@@ -97,6 +97,23 @@
         </div>
     </div>
 
+    <!-- Barra copiar para Eldorado -->
+    <div class="card mb-3 border-warning">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" id="btnCopiarEldorado" class="btn btn-warning text-dark fw-bold rounded-pill px-3">
+                    <i class="fas fa-copy me-1"></i> Copiar seleccionados para Eldorado
+                </button>
+                <a href="{{ url_for('eldorado_consultas') }}" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold">
+                    <i class="fas fa-cloud-upload-alt me-1"></i> Ir a Carga Masiva
+                </a>
+            </div>
+            <span id="estadoSeleccionEldorado" class="text-warning fw-semibold small">
+                No hay cuentas seleccionadas.
+            </span>
+        </div>
+    </div>
+
     <form method="POST" action="{{ url_for('transferir_masivo_ranked') }}" id="formTransferirMasivoRanked">
         <div class="card mb-3">
             <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -131,11 +148,9 @@
                     <table class="table table-hover mb-0 align-middle">
                         <thead>
                             <tr>
-                                {% if puede_transferir_venta %}
                                 <th style="width: 40px;" class="text-center">
-                                    <input type="checkbox" id="selectAllRanked" class="form-check-input" onclick="toggleAllRanked(this)">
+                                    <input type="checkbox" id="selectAllRanked" class="form-check-input">
                                 </th>
-                                {% endif %}
                                 <th>Cuenta</th>
                                 <th>Contraseña</th>
                                 <th>Precio</th>
@@ -147,11 +162,14 @@
                         <tbody>
                             {% for cuenta in cuentas %}
                             <tr>
-                                {% if puede_transferir_venta %}
                                 <td class="text-center">
-                                    <input type="checkbox" name="seleccionados" value="{{ cuenta['id'] }}" class="form-check-input select-item-ranked">
+                                    <input type="checkbox"
+                                           name="seleccionados"
+                                           value="{{ cuenta['id'] }}"
+                                           class="form-check-input select-item-ranked"
+                                           data-email="{{ cuenta['usuario_cuenta'] }}"
+                                           data-pass="{{ cuenta['password_cuenta'] }}">
                                 </td>
-                                {% endif %}
                                 <td>
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         <span class="text-break">{{ cuenta['usuario_cuenta'] }}</span>
@@ -198,7 +216,7 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="{% if puede_transferir_venta %}7{% else %}6{% endif %}" class="text-center text-muted py-4">
+                                <td colspan="7" class="text-center text-muted py-4">
                                     No hay cuentas registradas.
                                 </td>
                             </tr>
@@ -211,6 +229,7 @@
     </form>
 </div>
 
+<!-- Modales fuera de la tabla -->
 {% for cuenta in cuentas %}
 <div class="modal fade" id="modalEditarRanked{{ cuenta['id'] }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
@@ -259,14 +278,94 @@
 {% endfor %}
 
 <script>
-    function toggleAllRanked(source) {
-        document.querySelectorAll('.select-item-ranked').forEach(cb => cb.checked = source.checked);
+(() => {
+    const selectAll = document.getElementById('selectAllRanked');
+    const btnCopiarEldorado = document.getElementById('btnCopiarEldorado');
+    const statusEl = document.getElementById('estadoSeleccionEldorado');
+    const getCheckboxes = () => Array.from(document.querySelectorAll('.select-item-ranked'));
+
+    function getSeleccionadas() {
+        return getCheckboxes()
+            .filter(cb => cb.checked)
+            .map(cb => {
+                const email = (cb.dataset.email || '').trim();
+                const pass = (cb.dataset.pass || '').trim();
+                return (email && pass) ? `${email}:${pass}` : '';
+            })
+            .filter(Boolean);
     }
+
+    function actualizarEstado() {
+        const items = getSeleccionadas();
+        if (!statusEl) return;
+        statusEl.textContent = items.length
+            ? `${items.length} cuenta(s) seleccionada(s) para Eldorado.`
+            : 'No hay cuentas seleccionadas.';
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener('change', () => {
+            getCheckboxes().forEach(cb => { cb.checked = selectAll.checked; });
+            actualizarEstado();
+        });
+    }
+
+    document.addEventListener('change', (e) => {
+        if (e.target.classList.contains('select-item-ranked')) {
+            actualizarEstado();
+        }
+    });
+
+    if (btnCopiarEldorado) {
+        btnCopiarEldorado.addEventListener('click', async () => {
+            const items = getSeleccionadas();
+            if (!items.length) {
+                statusEl.textContent = 'Selecciona al menos una cuenta primero.';
+                return;
+            }
+            const texto = items.join('\n');
+            try {
+                await navigator.clipboard.writeText(texto);
+            } catch {
+                const ta = document.createElement('textarea');
+                ta.value = texto;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            statusEl.textContent = `Copiadas ${items.length} cuenta(s) en formato correo:clave.`;
+        });
+    }
+
+    document.querySelectorAll('.btn-copiar').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const texto = btn.dataset.copy || '';
+            if (!texto) return;
+            try {
+                await navigator.clipboard.writeText(texto);
+            } catch {
+                const input = document.createElement('input');
+                input.value = texto;
+                document.body.appendChild(input);
+                input.select();
+                document.execCommand('copy');
+                document.body.removeChild(input);
+            }
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-check text-success"></i>';
+            setTimeout(() => { btn.innerHTML = orig; }, 1200);
+        });
+    });
+
     document.getElementById('buscarRanked')?.addEventListener('input', function () {
         const q = this.value.toLowerCase();
         document.querySelectorAll('table tbody tr').forEach(tr => {
             tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
         });
     });
+
+    actualizarEstado();
+})();
 </script>
 {% endblock %}

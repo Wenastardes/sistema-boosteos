@@ -154,55 +154,6 @@
                                 </form>
                             </td>
                         </tr>
-
-                        {% if puede_crear %}
-                        <div class="modal fade" id="modalEditarVenta{{ c.id }}" tabindex="-1" aria-hidden="true">
-                            <div class="modal-dialog">
-                                <div class="modal-content bg-dark text-white border-secondary">
-                                    <form method="POST" action="{{ url_for('editar_cuenta_venta', id=c.id) }}">
-                                        <div class="modal-header border-secondary">
-                                            <h5 class="modal-title">Editar Cuenta #{{ c.id }}</h5>
-                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                        </div>
-                                        <div class="modal-body">
-                                            <div class="mb-3">
-                                                <label class="form-label">Correo / Título</label>
-                                                <input type="text" name="titulo" class="form-control" value="{{ c.titulo }}" required>
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Contraseña</label>
-                                                <input type="text" name="password_cuenta" class="form-control" value="{{ c.password_cuenta or '' }}">
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Rango</label>
-                                                <input type="text" name="rango" class="form-control" value="{{ c.rango }}" required>
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Precio ($)</label>
-                                                <input type="number" step="0.01" name="precio" class="form-control" value="{{ c.precio }}" required>
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Estado</label>
-                                                <select name="estado" class="form-select">
-                                                    <option value="Por Vender" {% if c.estado == 'Por Vender' %}selected{% endif %}>Por Vender</option>
-                                                    <option value="Publicada" {% if c.estado == 'Publicada' %}selected{% endif %}>Publicada</option>
-                                                    <option value="Vendida" {% if c.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
-                                                </select>
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Descripción (Notas)</label>
-                                                <input type="text" name="descripcion" class="form-control" value="{{ c.descripcion or '' }}">
-                                            </div>
-                                        </div>
-                                        <div class="modal-footer border-secondary">
-                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                            <button type="submit" class="btn btn-primary fw-bold">Guardar Cambios</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                        {% endif %}
                         {% else %}
                         <tr>
                             <td colspan="7" class="text-center text-muted py-3">No hay cuentas en venta.</td>
@@ -214,6 +165,58 @@
         </div>
     </div>
 </div>
+
+<!-- Modales fuera de la tabla para evitar el bug de scroll/salto -->
+{% if puede_crear %}
+{% for c in cuentas %}
+<div class="modal fade" id="modalEditarVenta{{ c.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <form method="POST" action="{{ url_for('editar_cuenta_venta', id=c.id) }}">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title">Editar Cuenta #{{ c.id }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Correo / Título</label>
+                        <input type="text" name="titulo" class="form-control" value="{{ c.titulo }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Contraseña</label>
+                        <input type="text" name="password_cuenta" class="form-control" value="{{ c.password_cuenta or '' }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Rango</label>
+                        <input type="text" name="rango" class="form-control" value="{{ c.rango }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Precio ($)</label>
+                        <input type="number" step="0.01" name="precio" class="form-control" value="{{ c.precio }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Estado</label>
+                        <select name="estado" class="form-select">
+                            <option value="Por Vender" {% if c.estado == 'Por Vender' %}selected{% endif %}>Por Vender</option>
+                            <option value="Publicada" {% if c.estado == 'Publicada' %}selected{% endif %}>Publicada</option>
+                            <option value="Vendida" {% if c.estado == 'Vendida' %}selected{% endif %}>Vendida</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Descripción (Notas)</label>
+                        <input type="text" name="descripcion" class="form-control" value="{{ c.descripcion or '' }}">
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary fw-bold">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
 
 <script>
 function copiarTexto(btn, texto) {
