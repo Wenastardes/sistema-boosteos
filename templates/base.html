@@ -310,7 +310,7 @@
         (function () {
             const path = (window.location.pathname || '').toLowerCase();
             const esRankedPermitida =
-                path.includes('cuentas-ranked') && !path.includes('gero');
+                (path.includes('cuentas-ranked') || path.includes('cuentas-vender')) && !path.includes('gero');
 
             if (!esRankedPermitida) return;
 
