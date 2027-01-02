@@ -152,7 +152,10 @@
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <button type="button" id="btnUploadBulk" class="btn btn-primary px-4 fw-semibold">
-                        <i class="fas fa-cloud-upload-alt me-1"></i> Subir a Eldorado
+                        <i class="fas fa-cloud-upload-alt me-1"></i> Subir a Eldorado (lotes de 20)
+                    </button>
+                    <button type="button" id="btnRetryErrors" class="btn btn-warning text-dark px-3 fw-semibold d-none">
+                        <i class="fas fa-redo me-1"></i> Reintentar errores
                     </button>
                     <button type="button" id="btnClearBulk" class="btn btn-outline-light px-3">
                         <i class="fas fa-eraser me-1"></i> Limpiar
@@ -167,7 +170,7 @@
                         <tr>
                             <th style="width: 70px;">#</th>
                             <th>Correo</th>
-                            <th style="width: 140px;">Estado</th>
+                            <th style="width: 170px;">Estado</th>
                             <th>ID Eldorado / Error</th>
                         </tr>
                     </thead>
@@ -234,6 +237,10 @@
 {% block scripts %}
 <script>
 (function () {
+    const BATCH_SIZE = 20;
+    const PAUSE_BETWEEN_BATCHES_MS = 25000; // 25s entre micro-lotes de 20
+    const RETRY_RATE_LIMIT_MS = 20000;      // 20s si salta cuota 429
+
     const offerSelect = document.getElementById('offerSelect');
     const offerIdInput = document.getElementById('offerIdInput');
     const accountsTextarea = document.getElementById('accountsTextarea');
@@ -241,13 +248,20 @@
     const bulkStatusText = document.getElementById('bulkStatusText');
     const bulkResultsBody = document.getElementById('bulkResultsBody');
     const btnUploadBulk = document.getElementById('btnUploadBulk');
+    const btnRetryErrors = document.getElementById('btnRetryErrors');
     const btnClearBulk = document.getElementById('btnClearBulk');
     const syncAlert = document.getElementById('syncAlert');
     const syncAlertText = document.getElementById('syncAlertText');
 
+    let lastFailedEntries = []; // [{ line, raw, email }]
+
     function showSyncAlert(message, type = 'info') {
         syncAlert.className = `alert alert-${type} d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4`;
         syncAlertText.textContent = message;
+    }
+
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
     }
 
     function updateLineCounter() {
@@ -266,6 +280,134 @@
         lineCounter.textContent = `${validLines} válidas / ${totalLines} líneas`;
     }
 
+    function renderResultRow(item) {
+        const ok = Boolean(item.ok);
+        const badge = ok
+            ? '<span class="badge bg-success">OK · Publicada</span>'
+            : '<span class="badge bg-danger">ERROR</span>';
+        const detail = ok
+            ? (item.response?.id || item.response?.accountDetailsId || 'Cargada')
+            : (item.error || 'Error desconocido');
+        return `
+            <tr data-line="${item.line ?? ''}">
+                <td>${item.line ?? '-'}</td>
+                <td class="mono-input">${item.email || '-'}</td>
+                <td>${badge}</td>
+                <td class="small ${ok ? 'text-success' : 'text-danger'}">${detail}</td>
+            </tr>
+        `;
+    }
+
+    function upsertResultRow(item) {
+        const existing = item.line ? bulkResultsBody.querySelector(`tr[data-line="${item.line}"]`) : null;
+        if (existing) {
+            existing.outerHTML = renderResultRow(item);
+        } else {
+            bulkResultsBody.insertAdjacentHTML('beforeend', renderResultRow(item));
+        }
+    }
+
+    async function sendBatch(offerId, batchLines, startLine) {
+        const resp = await fetch(`/api/eldorado/offers/${encodeURIComponent(offerId)}/secret-details/bulk`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                lines: batchLines.join('\n'),
+                start_line: startLine,
+                mark_published: true
+            })
+        });
+        const data = await resp.json();
+        if (!resp.ok && !data.results) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+        return data;
+    }
+
+    async function processEntriesInMicroBatches(offerId, entries) {
+        btnUploadBulk.disabled = true;
+        btnRetryErrors.disabled = true;
+
+        let totalOk = 0;
+        let totalErr = 0;
+        let totalPublishedDb = 0;
+        const remainingErrors = [];
+
+        const totalBatches = Math.ceil(entries.length / BATCH_SIZE);
+
+        try {
+            for (let b = 0; b < totalBatches; b++) {
+                const startIdx = b * BATCH_SIZE;
+                const batchEntries = entries.slice(startIdx, startIdx + BATCH_SIZE);
+                const batchLines = batchEntries.map(e => e.raw);
+                const startLineNum = batchEntries[0].line;
+
+                bulkStatusText.textContent = `Lote ${b + 1}/${totalBatches} (${batchEntries.length} cuentas)...`;
+
+                let data = await sendBatch(offerId, batchLines, startLineNum);
+                let items = data.results || [];
+
+                // Reintento automático para cuentas afectadas por cuota / HTTP 429
+                const rateLimitedEntries = items
+                    .filter(it => !it.ok && (it.rate_limited || /429|quota|calm down/i.test(it.error || '')))
+                    .map(it => {
+                        const match = batchEntries.find(e => e.line === it.line)
+                            || batchEntries.find(e => e.email.toLowerCase() === (it.email || '').toLowerCase());
+                        return match || null;
+                    })
+                    .filter(Boolean);
+
+                if (rateLimitedEntries.length > 0) {
+                    bulkStatusText.textContent = `Cuota 429 en lote ${b + 1}: reintentando ${rateLimitedEntries.length} en 20s...`;
+                    await sleep(RETRY_RATE_LIMIT_MS);
+
+                    const retryResp = await sendBatch(
+                        offerId,
+                        rateLimitedEntries.map(e => e.raw),
+                        rateLimitedEntries[0].line
+                    );
+                    const retryByLine = new Map((retryResp.results || []).map(r => [r.line, r]));
+                    items = items.map(it => retryByLine.get(it.line) || it);
+                }
+
+                for (const item of items) {
+                    upsertResultRow(item);
+                    if (item.ok) {
+                        totalOk++;
+                    } else {
+                        totalErr++;
+                        const orig = entries.find(e => e.line === item.line);
+                        if (orig) remainingErrors.push(orig);
+                    }
+                }
+
+                totalPublishedDb += Number(data.marked_published || 0);
+                bulkStatusText.textContent = `Lote ${b + 1}/${totalBatches} listo · OK: ${totalOk}, Error: ${totalErr}`;
+
+                if (b < totalBatches - 1) {
+                    for (let seg = Math.floor(PAUSE_BETWEEN_BATCHES_MS / 1000); seg > 0; seg--) {
+                        bulkStatusText.textContent = `Pausa entre lotes: ${seg}s para lote ${b + 2}/${totalBatches}...`;
+                        await sleep(1000);
+                    }
+                }
+            }
+
+            lastFailedEntries = remainingErrors;
+            btnRetryErrors.classList.toggle('d-none', lastFailedEntries.length === 0);
+
+            showSyncAlert(
+                `Carga terminada en ${totalBatches} micro-lote(s): ${totalOk} OK, ${totalErr} error(es), ${totalPublishedDb} marcada(s) como Publicada en BD.`,
+                totalErr === 0 ? 'success' : 'warning'
+            );
+        } catch (err) {
+            bulkStatusText.textContent = 'Error en la petición';
+            showSyncAlert(`Error al subir cuentas: ${err.message}`, 'danger');
+        } finally {
+            btnUploadBulk.disabled = false;
+            btnRetryErrors.disabled = false;
+        }
+    }
+
     offerSelect.addEventListener('change', () => {
         if (offerSelect.value) {
             offerIdInput.value = offerSelect.value;
@@ -277,6 +419,8 @@
 
     btnClearBulk.addEventListener('click', () => {
         accountsTextarea.value = '';
+        lastFailedEntries = [];
+        btnRetryErrors.classList.add('d-none');
         updateLineCounter();
         bulkStatusText.textContent = 'Listo';
         bulkResultsBody.innerHTML = `
@@ -290,63 +434,34 @@
 
     btnUploadBulk.addEventListener('click', async () => {
         const offerId = (offerIdInput.value || '').trim();
-        const lines = (accountsTextarea.value || '').trim();
+        const rawLines = (accountsTextarea.value || '').split(/\r?\n/);
+        const entries = [];
+        rawLines.forEach((raw, idx) => {
+            const trimmed = raw.trim();
+            if (!trimmed) return;
+            const email = (trimmed.split(':')[0] || '').trim();
+            entries.push({ line: idx + 1, raw: trimmed, email });
+        });
+
         if (!offerId) {
             showSyncAlert('Debes indicar o seleccionar un Offer ID.', 'warning');
             return;
         }
-        if (!lines) {
+        if (!entries.length) {
             showSyncAlert('Pega al menos una cuenta en formato correo:clave.', 'warning');
             return;
         }
 
-        btnUploadBulk.disabled = true;
-        bulkStatusText.textContent = 'Subiendo cuentas...';
+        bulkResultsBody.innerHTML = '';
+        lastFailedEntries = [];
+        btnRetryErrors.classList.add('d-none');
+        await processEntriesInMicroBatches(offerId, entries);
+    });
 
-        try {
-            const resp = await fetch(`/api/eldorado/offers/${encodeURIComponent(offerId)}/secret-details/bulk`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ lines })
-            });
-            const data = await resp.json();
-            const items = data.results || [];
-
-            if (!items.length) {
-                bulkResultsBody.innerHTML = `
-                    <tr><td colspan="4" class="text-center text-muted py-3">Sin resultados.</td></tr>
-                `;
-            } else {
-                bulkResultsBody.innerHTML = items.map(item => {
-                    const ok = Boolean(item.ok);
-                    const badge = ok
-                        ? '<span class="badge bg-success">OK</span>'
-                        : '<span class="badge bg-danger">ERROR</span>';
-                    const detail = ok
-                        ? (item.response?.id || item.response?.accountDetailsId || 'Cargada')
-                        : (item.error || 'Error desconocido');
-                    return `
-                        <tr>
-                            <td>${item.line ?? '-'}</td>
-                            <td class="mono-input">${item.email || '-'}</td>
-                            <td>${badge}</td>
-                            <td class="small ${ok ? 'text-success' : 'text-danger'}">${detail}</td>
-                        </tr>
-                    `;
-                }).join('');
-            }
-
-            bulkStatusText.textContent = `Completado: ${data.added ?? 0} OK, ${data.failed ?? 0} error(es)`;
-            showSyncAlert(
-                `Carga masiva terminada: ${data.added ?? 0} agregadas, ${data.failed ?? 0} con error.`,
-                data.ok ? 'success' : 'warning'
-            );
-        } catch (err) {
-            bulkStatusText.textContent = 'Error en la petición';
-            showSyncAlert(`Error al subir cuentas: ${err.message}`, 'danger');
-        } finally {
-            btnUploadBulk.disabled = false;
-        }
+    btnRetryErrors.addEventListener('click', async () => {
+        const offerId = (offerIdInput.value || '').trim();
+        if (!offerId || !lastFailedEntries.length) return;
+        await processEntriesInMicroBatches(offerId, [...lastFailedEntries]);
     });
 
     async function runSync(url, label, reloadOnSuccess = false) {

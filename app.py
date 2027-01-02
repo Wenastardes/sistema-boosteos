@@ -482,6 +482,30 @@ def _marcar_cuenta_vendida_por_correo(cursor, order_id: str, correo: str) -> dic
 
     return None
 
+def _marcar_cuenta_publicada_por_correo(cursor, correo: str) -> list[dict]:
+    correo_norm = (correo or "").strip().lower()
+    if not correo_norm:
+        return []
+
+    actualizadas = []
+    tablas = TABLAS_CUENTAS_VENTA + TABLAS_CUENTAS_RANKED + (
+        ("cuentas_venta_gero", "titulo"),
+        ("cuentas_ranked_gero", "usuario_cuenta"),
+    )
+    for tabla, col in tablas:
+        cursor.execute(
+            f"""
+            UPDATE {tabla}
+            SET estado = 'Publicada'
+            WHERE LOWER(TRIM({col})) = ?
+              AND estado NOT IN ('Vendida', 'Publicada')
+            """,
+            (correo_norm,),
+        )
+        if cursor.rowcount and cursor.rowcount > 0:
+            actualizadas.append({"tabla": tabla, "email": correo_norm, "count": cursor.rowcount})
+    return actualizadas
+
 # ============================================================================
 # DECORADORES
 # ============================================================================
@@ -3491,48 +3515,100 @@ def eldorado_api_status():
 def eldorado_bulk_add_secret_details(offer_id):
     body = request.get_json(silent=True) or {}
     raw_lines = (body.get("lines") or "").splitlines()
+    start_line = int(body.get("start_line") or 1)
+    mark_published = bool(body.get("mark_published", True))
 
     if not raw_lines:
         return jsonify({"ok": False, "error": "No se enviaron cuentas."}), 400
 
+    conexion = crear_conexion()
+    if not conexion:
+        return jsonify({"ok": False, "error": "Error al conectar con la base de datos"}), 500
+
+    cursor = conexion.cursor()
     results = []
     ok_count = 0
     err_count = 0
+    published_matches = []
 
-    for idx, line in enumerate(raw_lines, start=1):
-        line = line.strip()
-        if not line:
-            continue
-        if ":" not in line:
-            err_count += 1
-            results.append({"line": idx, "ok": False, "error": "Formato inválido (usa correo:clave)"})
-            continue
+    try:
+        for offset, line in enumerate(raw_lines):
+            idx = start_line + offset
+            line = (line or "").strip()
+            if not line:
+                continue
+            if ":" not in line:
+                err_count += 1
+                results.append({"line": idx, "ok": False, "error": "Formato inválido (usa correo:clave)"})
+                continue
 
-        email, password = line.split(":", 1)
-        email = email.strip()
-        password = password.strip()
+            email, password = line.split(":", 1)
+            email = email.strip()
+            password = password.strip()
 
-        if "@" not in email or not password:
-            err_count += 1
-            results.append({"line": idx, "email": email, "ok": False, "error": "Correo o clave vacíos/inválidos"})
-            continue
+            if "@" not in email or not password:
+                err_count += 1
+                results.append({"line": idx, "email": email, "ok": False, "error": "Correo o clave vacíos/inválidos"})
+                continue
 
-        payload = build_secret_details_payload(email, password)
-        try:
-            resp = eldorado_api.add_offer_secret_details(offer_id, payload)
-            ok_count += 1
-            results.append({"line": idx, "email": email, "ok": True, "response": resp})
-        except Exception as e:
-            err_count += 1
-            results.append({"line": idx, "email": email, "ok": False, "error": str(e)})
+            payload = build_secret_details_payload(email, password)
+            subido = False
+            resp = None
+            ultimo_error = ""
 
-        time.sleep(0.4)
+            # Reintentos por cuenta si Eldorado responde 429 / quota
+            for intento in range(1, 5):
+                try:
+                    resp = eldorado_api.add_offer_secret_details(offer_id, payload)
+                    subido = True
+                    break
+                except Exception as e:
+                    ultimo_error = str(e)
+                    err_low = ultimo_error.lower()
+                    es_429 = ("429" in err_low) or ("quota" in err_low) or ("calm down" in err_low)
+                    if es_429 and intento < 4:
+                        time.sleep(8 * intento)
+                        continue
+                    break
+
+            if subido:
+                ok_count += 1
+                matched = []
+                if mark_published:
+                    matched = _marcar_cuenta_publicada_por_correo(cursor, email)
+                    if matched:
+                        published_matches.extend(matched)
+                results.append({
+                    "line": idx,
+                    "email": email,
+                    "ok": True,
+                    "published_db": len(matched) > 0,
+                    "response": resp,
+                })
+            else:
+                err_count += 1
+                is_rate_limit = ("429" in ultimo_error.lower()) or ("quota" in ultimo_error.lower())
+                results.append({
+                    "line": idx,
+                    "email": email,
+                    "ok": False,
+                    "rate_limited": is_rate_limit,
+                    "error": ultimo_error,
+                })
+
+            time.sleep(0.8)
+
+        conexion.commit()
+    finally:
+        cursor.close()
+        conexion.close()
 
     return jsonify({
         "ok": err_count == 0,
         "offer_id": offer_id,
         "added": ok_count,
         "failed": err_count,
+        "marked_published": len(published_matches),
         "results": results,
     }), 200
 
