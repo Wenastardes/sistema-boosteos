@@ -43,6 +43,9 @@
             <button type="button" id="btnSyncOrders" class="btn btn-success rounded-pill px-3 fw-semibold">
                 <i class="fas fa-sync-alt me-1"></i> Sincronizar órdenes y marcar vendidas
             </button>
+            <button type="button" id="btnSyncPublished" class="btn btn-warning text-dark rounded-pill px-3 fw-semibold">
+                <i class="fas fa-bullhorn me-1"></i> Sync Publicadas
+            </button>
             <button type="button" id="btnSyncOffers" class="btn btn-outline-light rounded-pill px-3 fw-semibold">
                 <i class="fas fa-tags me-1"></i> Sync Ofertas
             </button>
@@ -238,8 +241,8 @@
 <script>
 (function () {
     const BATCH_SIZE = 20;
-    const PAUSE_BETWEEN_BATCHES_MS = 25000; // 25s entre micro-lotes de 20
-    const RETRY_RATE_LIMIT_MS = 20000;      // 20s si salta cuota 429
+    const PAUSE_BETWEEN_BATCHES_MS = 25000;
+    const RETRY_RATE_LIMIT_MS = 20000;
 
     const offerSelect = document.getElementById('offerSelect');
     const offerIdInput = document.getElementById('offerIdInput');
@@ -253,7 +256,7 @@
     const syncAlert = document.getElementById('syncAlert');
     const syncAlertText = document.getElementById('syncAlertText');
 
-    let lastFailedEntries = []; // [{ line, raw, email }]
+    let lastFailedEntries = [];
 
     function showSyncAlert(message, type = 'info') {
         syncAlert.className = `alert alert-${type} d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4`;
@@ -347,13 +350,12 @@
                 let data = await sendBatch(offerId, batchLines, startLineNum);
                 let items = data.results || [];
 
-                // Reintento automático para cuentas afectadas por cuota / HTTP 429
                 const rateLimitedEntries = items
                     .filter(it => !it.ok && (it.rate_limited || /429|quota|calm down/i.test(it.error || '')))
                     .map(it => {
-                        const match = batchEntries.find(e => e.line === it.line)
-                            || batchEntries.find(e => e.email.toLowerCase() === (it.email || '').toLowerCase());
-                        return match || null;
+                        return batchEntries.find(e => e.line === it.line)
+                            || batchEntries.find(e => e.email.toLowerCase() === (it.email || '').toLowerCase())
+                            || null;
                     })
                     .filter(Boolean);
 
@@ -467,7 +469,11 @@
     async function runSync(url, label, reloadOnSuccess = false) {
         showSyncAlert(`Sincronizando ${label}...`, 'info');
         try {
-            const resp = await fetch(url, { method: 'POST' });
+            const resp = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            });
             const data = await resp.json();
             if (!resp.ok || !data.ok) {
                 throw new Error(data.error || `HTTP ${resp.status}`);
@@ -476,6 +482,11 @@
                 const marcadas = (data.auto_marked_sold || []).length;
                 showSyncAlert(
                     `Órdenes sincronizadas: ${data.synced_orders ?? 0}. Cuentas marcadas como Vendida: ${marcadas}.`,
+                    'success'
+                );
+            } else if (url.includes('/published')) {
+                showSyncAlert(
+                    `Publicadas sincronizadas: ${data.ofertas_revisadas ?? 0} oferta(s), ${data.correos_detectados ?? 0} correo(s) en Eldorado, ${data.marcadas_publicadas ?? 0} marcada(s) como Publicada.`,
                     'success'
                 );
             } else if (url.includes('/offers')) {
@@ -493,6 +504,9 @@
 
     document.getElementById('btnSyncOrders').addEventListener('click', () =>
         runSync('/api/eldorado/sync/orders', 'órdenes')
+    );
+    document.getElementById('btnSyncPublished').addEventListener('click', () =>
+        runSync('/api/eldorado/sync/published', 'publicadas')
     );
     document.getElementById('btnSyncOffers').addEventListener('click', () =>
         runSync('/api/eldorado/sync/offers', 'ofertas', true)

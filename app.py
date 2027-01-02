@@ -3982,6 +3982,66 @@ def eldorado_consultas():
         cursor.close()
         conexion.close()
 
+def _extraer_correos_de_secret_details(data) -> list[str]:
+    texto = json.dumps(data, ensure_ascii=False)
+    return list({
+        m.strip().lower()
+        for m in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", texto)
+    })
+
+@app.route('/api/eldorado/sync/published', methods=['POST'])
+@login_required
+@permiso_consultas_eldorado_required
+def eldorado_sync_published():
+    conexion = crear_conexion()
+    if not conexion:
+        return jsonify({"ok": False, "error": "Error al conectar con la base de datos"}), 500
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("SELECT eldorado_offer_id FROM eldorado_offers")
+        ofertas_db = [r["eldorado_offer_id"] for r in cursor.fetchall() if r["eldorado_offer_id"]]
+
+        ofertas_revisadas = 0
+        correos_detectados = set()
+        actualizaciones = []
+
+        leer_secrets = (
+            getattr(eldorado_api, "list_offer_secret_details", None)
+            or getattr(eldorado_api, "get_offer_secret_details", None)
+        )
+        if not callable(leer_secrets):
+            return jsonify({
+                "ok": False,
+                "error": "EldoradoSellerAPI no tiene método de lectura de secret details"
+            }), 400
+
+        for offer_id in ofertas_db:
+            ofertas_revisadas += 1
+            try:
+                data = leer_secrets(offer_id)
+            except Exception:
+                continue
+            correos = _extraer_correos_de_secret_details(data)
+            for correo in correos:
+                correos_detectados.add(correo)
+                matches = _marcar_cuenta_publicada_por_correo(cursor, correo)
+                if matches:
+                    actualizaciones.extend(matches)
+
+        conexion.commit()
+        return jsonify({
+            "ok": True,
+            "ofertas_revisadas": ofertas_revisadas,
+            "correos_detectados": len(correos_detectados),
+            "marcadas_publicadas": len(actualizaciones),
+            "actualizaciones": actualizaciones,
+        }), 200
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    finally:
+        cursor.close()
+        conexion.close()
+
 # ============================================================================
 # INICIALIZACIÓN DE BASE DE DATOS
 # ============================================================================

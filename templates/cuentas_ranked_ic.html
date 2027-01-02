@@ -70,6 +70,7 @@
                     <select name="estado" class="form-select">
                         <option value="No Usada">No Usada</option>
                         <option value="En Uso">En Uso</option>
+                        <option value="Publicada">Publicada</option>
                         <option value="Vendida">Vendida</option>
                     </select>
                 </div>
@@ -184,6 +185,7 @@
                                     data-form-id="estadoForm{{ c['id'] }}">
                                     <option value="No Usada" {% if c['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
                                     <option value="En Uso" {% if c['estado'] == 'En Uso' %}selected{% endif %}>En Uso</option>
+                                    <option value="Publicada" {% if c['estado'] == 'Publicada' %}selected{% endif %}>Publicada</option>
                                     <option value="Vendida" {% if c['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
                                 </select>
                             </td>

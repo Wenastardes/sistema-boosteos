@@ -84,6 +84,7 @@
                         <select name="estado" class="form-select">
                             <option value="No Usada">No Usada</option>
                             <option value="En Proceso">En Proceso</option>
+                            <option value="Publicada">Publicada</option>
                             <option value="Vendida">Vendida</option>
                         </select>
                     </div>
@@ -97,7 +98,6 @@
         </div>
     </div>
 
-    <!-- Barra copiar para Eldorado -->
     <div class="card mb-3 border-warning">
         <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -192,6 +192,7 @@
                                         <select name="estado" class="form-select form-select-sm" onchange="this.form.submit()">
                                             <option value="No Usada" {% if cuenta['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
                                             <option value="En Proceso" {% if cuenta['estado'] == 'En Proceso' %}selected{% endif %}>En Proceso</option>
+                                            <option value="Publicada" {% if cuenta['estado'] == 'Publicada' %}selected{% endif %}>Publicada</option>
                                             <option value="Vendida" {% if cuenta['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
                                         </select>
                                     </form>
@@ -229,7 +230,6 @@
     </form>
 </div>
 
-<!-- Modales fuera de la tabla -->
 {% for cuenta in cuentas %}
 <div class="modal fade" id="modalEditarRanked{{ cuenta['id'] }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
@@ -258,6 +258,7 @@
                             <select name="estado" class="form-select">
                                 <option value="No Usada" {% if cuenta['estado'] == 'No Usada' %}selected{% endif %}>No Usada</option>
                                 <option value="En Proceso" {% if cuenta['estado'] == 'En Proceso' %}selected{% endif %}>En Proceso</option>
+                                <option value="Publicada" {% if cuenta['estado'] == 'Publicada' %}selected{% endif %}>Publicada</option>
                                 <option value="Vendida" {% if cuenta['estado'] == 'Vendida' %}selected{% endif %}>Vendida</option>
                             </select>
                         </div>
@@ -289,27 +290,19 @@
             .filter(cb => cb.checked)
             .map(cb => {
                 const tr = cb.closest('tr');
-
-                // 1. Intenta desde data-attributes
                 let email = (cb.dataset.email || '').trim();
                 let pass = (cb.dataset.pass || '').trim();
-
-                // 2. Fallback: busca en las celdas de la misma fila (<td>)
                 if (tr) {
                     const tds = tr.querySelectorAll('td');
-                    // Col 0: checkbox | Col 1: Cuenta | Col 2: Contraseña
                     if (!email && tds[1]) {
                         const spanEmail = tds[1].querySelector('span, .text-break');
                         email = (spanEmail ? spanEmail.textContent : tds[1].textContent).trim();
                     }
                     if (!pass && tds[2]) {
                         const codePass = tds[2].querySelector('code');
-                        pass = (codePass ? codePass.textContent : tds[2].textContent)
-                            .replace(/Copiar/gi, '')
-                            .trim();
+                        pass = (codePass ? codePass.textContent : tds[2].textContent).replace(/Copiar/gi, '').trim();
                     }
                 }
-
                 return { email, pass };
             })
             .filter(item => item.email);
@@ -344,17 +337,11 @@
                 statusEl.textContent = 'Selecciona al menos una cuenta primero.';
                 return;
             }
-
-            const faltanClaves = items.filter(i => !i.pass);
-            const lineas = items
-                .filter(i => i.pass)
-                .map(i => `${i.email}:${i.pass}`);
-
+            const lineas = items.filter(i => i.pass).map(i => `${i.email}:${i.pass}`);
             if (!lineas.length) {
                 statusEl.textContent = 'Ninguna de las cuentas seleccionadas tiene contraseña en la tabla.';
                 return;
             }
-
             const texto = lineas.join('\n');
             try {
                 await navigator.clipboard.writeText(texto);
@@ -366,12 +353,7 @@
                 document.execCommand('copy');
                 document.body.removeChild(ta);
             }
-
-            if (faltanClaves.length) {
-                statusEl.textContent = `Copiadas ${lineas.length} con clave. Faltó clave en ${faltanClaves.length}: ${faltanClaves.map(f => f.email).join(', ')}`;
-            } else {
-                statusEl.textContent = `Copiadas ${lineas.length} cuenta(s) en formato correo:clave.`;
-            }
+            statusEl.textContent = `Copiadas ${lineas.length} cuenta(s) en formato correo:clave.`;
         });
     }
 
