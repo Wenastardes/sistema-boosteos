@@ -288,18 +288,39 @@
         return getCheckboxes()
             .filter(cb => cb.checked)
             .map(cb => {
-                const email = (cb.dataset.email || '').trim();
-                const pass = (cb.dataset.pass || '').trim();
-                return (email && pass) ? `${email}:${pass}` : '';
+                const tr = cb.closest('tr');
+
+                // 1. Intenta desde data-attributes
+                let email = (cb.dataset.email || '').trim();
+                let pass = (cb.dataset.pass || '').trim();
+
+                // 2. Fallback: busca en las celdas de la misma fila (<td>)
+                if (tr) {
+                    const tds = tr.querySelectorAll('td');
+                    // Col 0: checkbox | Col 1: Cuenta | Col 2: Contraseña
+                    if (!email && tds[1]) {
+                        const spanEmail = tds[1].querySelector('span, .text-break');
+                        email = (spanEmail ? spanEmail.textContent : tds[1].textContent).trim();
+                    }
+                    if (!pass && tds[2]) {
+                        const codePass = tds[2].querySelector('code');
+                        pass = (codePass ? codePass.textContent : tds[2].textContent)
+                            .replace(/Copiar/gi, '')
+                            .trim();
+                    }
+                }
+
+                return { email, pass };
             })
-            .filter(Boolean);
+            .filter(item => item.email);
     }
 
     function actualizarEstado() {
         const items = getSeleccionadas();
         if (!statusEl) return;
+        const conClave = items.filter(i => i.pass).length;
         statusEl.textContent = items.length
-            ? `${items.length} cuenta(s) seleccionada(s) para Eldorado.`
+            ? `${items.length} seleccionada(s) (${conClave} con clave).`
             : 'No hay cuentas seleccionadas.';
     }
 
@@ -323,7 +344,18 @@
                 statusEl.textContent = 'Selecciona al menos una cuenta primero.';
                 return;
             }
-            const texto = items.join('\n');
+
+            const faltanClaves = items.filter(i => !i.pass);
+            const lineas = items
+                .filter(i => i.pass)
+                .map(i => `${i.email}:${i.pass}`);
+
+            if (!lineas.length) {
+                statusEl.textContent = 'Ninguna de las cuentas seleccionadas tiene contraseña en la tabla.';
+                return;
+            }
+
+            const texto = lineas.join('\n');
             try {
                 await navigator.clipboard.writeText(texto);
             } catch {
@@ -334,7 +366,12 @@
                 document.execCommand('copy');
                 document.body.removeChild(ta);
             }
-            statusEl.textContent = `Copiadas ${items.length} cuenta(s) en formato correo:clave.`;
+
+            if (faltanClaves.length) {
+                statusEl.textContent = `Copiadas ${lineas.length} con clave. Faltó clave en ${faltanClaves.length}: ${faltanClaves.map(f => f.email).join(', ')}`;
+            } else {
+                statusEl.textContent = `Copiadas ${lineas.length} cuenta(s) en formato correo:clave.`;
+            }
         });
     }
 
