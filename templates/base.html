@@ -318,7 +318,7 @@
                 const fila = checkbox.closest('tr') || checkbox.closest('.card, .list-group-item') || document;
 
                 let email = (checkbox.dataset.email || checkbox.dataset.correo || '').trim();
-                let pass = (checkbox.dataset.password || checkbox.dataset.clave || '').trim();
+                let pass = (checkbox.dataset.pass || checkbox.dataset.password || checkbox.dataset.clave || '').trim();
 
                 if (!email || !pass) {
                     const celdas = Array.from(fila.querySelectorAll('td'));
@@ -329,9 +329,9 @@
                             if (matchMail) email = matchMail[0].trim();
                         }
                     }
-                    const passEl = fila.querySelector('[data-password], .password-cuenta, .clave-cuenta, input[type="password"]');
+                    const passEl = fila.querySelector('[data-pass], [data-password], .password-cuenta, .clave-cuenta, td:nth-child(3) code, input[type="password"]');
                     if (!pass && passEl) {
-                        pass = (passEl.dataset.password || passEl.value || passEl.textContent || '').trim();
+                        pass = (passEl.dataset.pass || passEl.dataset.password || passEl.value || passEl.textContent || '').trim();
                     }
                 }
 
@@ -348,33 +348,33 @@
                 for (const chk of checks) {
                     const { email, pass } = extraerCorreoYClave(chk);
                     if (!email) continue;
-                    if (!pass) sinClave++;
+                    if (!pass) {
+                        sinClave++;
+                        continue;
+                    }
                     lineas.push(`${email}:${pass}`);
                 }
                 return { count: checks.length, lineas, sinClave };
             }
 
-            function copiarTexto(texto) {
+            async function copiarTexto(texto) {
                 if (navigator.clipboard && window.isSecureContext) {
-                    return navigator.clipboard.writeText(texto);
-                }
-                return new Promise((resolve, reject) => {
-                    const ta = document.createElement('textarea');
-                    ta.value = texto;
-                    ta.style.position = 'fixed';
-                    ta.style.opacity = '0';
-                    document.body.appendChild(ta);
-                    ta.focus();
-                    ta.select();
                     try {
-                        document.execCommand('copy');
-                        resolve();
-                    } catch (err) {
-                        reject(err);
-                    } finally {
-                        document.body.removeChild(ta);
-                    }
-                });
+                        await navigator.clipboard.writeText(texto);
+                        return true;
+                    } catch (_) {}
+                }
+                const ta = document.createElement('textarea');
+                ta.value = texto;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                let ok = false;
+                try { ok = document.execCommand('copy'); } catch (_) {}
+                ta.remove();
+                return ok;
             }
 
             let btn = document.getElementById('btnCopiarEldorado');
@@ -403,35 +403,39 @@
                 btn = document.getElementById('btnCopiarEldorado');
             }
 
-            const feedback = document.getElementById('eldoradoCopyFeedback');
+            const feedback = document.getElementById('eldoradoCopyFeedback') || document.getElementById('estadoSeleccionEldorado');
 
-            btn.addEventListener('click', async () => {
+            if (btn.dataset.eldoradoBound === '1') return;
+            btn.dataset.eldoradoBound = '1';
+
+            btn.addEventListener('click', async (e) => {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+
                 const { count, lineas, sinClave } = obtenerSeleccionados();
                 if (!count || !lineas.length) {
                     if (feedback) {
                         feedback.className = 'text-warning fw-semibold';
-                        feedback.textContent = 'No hay cuentas seleccionadas.';
+                        feedback.textContent = 'No hay cuentas con clave seleccionadas.';
                     }
                     return;
                 }
 
                 const payload = lineas.join('\n');
-                try {
-                    await copiarTexto(payload);
+                const ok = await copiarTexto(payload);
+                if (ok) {
                     sessionStorage.setItem('eldorado_bulk_prefill', payload);
                     if (feedback) {
                         feedback.className = 'text-success fw-semibold';
                         feedback.textContent = sinClave > 0
-                            ? `Copiadas ${lineas.length} cuenta(s) (${sinClave} sin clave visible en fila; revisa el template).`
+                            ? `Copiadas ${lineas.length} cuenta(s) (${sinClave} sin clave omitida).`
                             : `Copiadas ${lineas.length} cuenta(s) en formato correo:clave.`;
                     }
-                } catch (err) {
-                    if (feedback) {
-                        feedback.className = 'text-danger fw-semibold';
-                        feedback.textContent = `Error al copiar: ${err.message}`;
-                    }
+                } else if (feedback) {
+                    feedback.className = 'text-danger fw-semibold';
+                    feedback.textContent = 'El navegador bloqueó el portapapeles.';
                 }
-            });
+            }, true);
         })();
     </script>
     {% block scripts %}{% endblock %}
